@@ -15,7 +15,7 @@ class Live08ReleaseGateTests(unittest.TestCase):
     def test_current_candidate_passes_source_but_not_external_gates(self):
         result = gate.audit()
         self.assertEqual(result["status"], "source_pass", result["failed_source_checks"])
-        self.assertEqual(result["candidate_version"], {"name": "0.6.0", "code": 7})
+        self.assertEqual(result["candidate_version"], {"name": "0.6.1", "code": 8})
         self.assertFalse(result["firebase_deployed"])
         self.assertFalse(result["play_uploaded"])
         self.assertFalse(result["release_complete"])

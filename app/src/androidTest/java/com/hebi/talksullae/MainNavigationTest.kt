@@ -4,12 +4,15 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import org.junit.Rule
 import org.junit.Test
@@ -28,10 +31,15 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("room-list").assertIsDisplayed()
     }
 
+    private fun tapRoomListItem(tag: String) {
+        composeRule.onNodeWithTag("room-list").performScrollToNode(hasTestTag(tag))
+        composeRule.onNodeWithTag(tag).assertIsDisplayed().performClick()
+    }
+
     @Test
     fun onboardingNavigatesToRoomsAndGames() {
         openDemo()
-        composeRule.onNodeWithTag("room-friday").performClick()
+        tapRoomListItem("room-friday")
         composeRule.onNodeWithTag("room-screen").assertExists()
         composeRule.onNodeWithTag("room-tab-chat").assertExists()
         composeRule.onNodeWithTag("room-tab-games").performClick()
@@ -48,7 +56,7 @@ class MainNavigationTest {
     @Test
     fun roomCreationRequiresValidNameAndShowsLocalRoom() {
         openDemo()
-        composeRule.onNodeWithTag("rooms-create").performClick()
+        tapRoomListItem("rooms-create")
         composeRule.onNodeWithTag("create-room-submit").assertIsNotEnabled()
         composeRule.onNodeWithTag("create-room-name").performTextInput("주말 톡술래")
         composeRule.onNodeWithTag("create-room-submit").assertIsEnabled().performClick()
@@ -59,7 +67,7 @@ class MainNavigationTest {
     @Test
     fun invitePreviewCanShowApprovalPending() {
         openDemo()
-        composeRule.onNodeWithTag("room-friday").performClick()
+        tapRoomListItem("room-friday")
         composeRule.onNodeWithTag("room-invite-open").performClick()
         composeRule.onNodeWithTag("invite-screen").assertExists()
         composeRule.onNodeWithTag("invite-switch-role").performClick()
@@ -71,7 +79,7 @@ class MainNavigationTest {
     @Test
     fun roomOwnerCanConfirmLocalKick() {
         openDemo()
-        composeRule.onNodeWithTag("room-friday").performClick()
+        tapRoomListItem("room-friday")
         composeRule.onNodeWithTag("room-members-open").performClick()
         composeRule.onNodeWithTag("members-screen").assertExists()
         composeRule.onNodeWithTag("member-actions-minji").performClick()
@@ -83,7 +91,7 @@ class MainNavigationTest {
     @Test
     fun ordinaryMemberDoesNotSeeOwnerInviteControls() {
         openDemo()
-        composeRule.onNodeWithTag("room-friends").performClick()
+        tapRoomListItem("room-friends")
         composeRule.onNodeWithTag("room-invite-open").assertDoesNotExist()
         composeRule.onNodeWithTag("room-members-open").performClick()
         composeRule.onNodeWithTag("members-screen").assertExists()
@@ -94,9 +102,11 @@ class MainNavigationTest {
     @Test
     fun roomListCanPreviewEmptyState() {
         openDemo()
-        composeRule.onNodeWithTag("rooms-state-EMPTY").performClick()
+        tapRoomListItem("rooms-state-EMPTY")
+        composeRule.onNodeWithTag("room-list").performScrollToNode(hasText("아직 참여한 방이 없습니다"))
         composeRule.onNodeWithText("아직 참여한 방이 없습니다").assertExists()
-        composeRule.onNodeWithTag("rooms-create").assertExists()
+        composeRule.onNodeWithTag("room-list").performScrollToNode(hasTestTag("rooms-create"))
+        composeRule.onNodeWithTag("rooms-create").assertIsDisplayed()
     }
 
     @Test

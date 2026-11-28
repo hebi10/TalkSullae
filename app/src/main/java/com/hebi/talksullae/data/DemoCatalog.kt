@@ -24,7 +24,8 @@ data class MessagePreview(
     val sender: String,
     val text: String,
     val isOwn: Boolean = false,
-    val avatar: String? = null
+    val avatar: String? = null,
+    val timeLabel: String? = null,
 )
 
 data class RankingPreview(
@@ -47,10 +48,10 @@ object DemoCatalog {
     )
 
     val roomMessages = listOf(
-        MessagePreview("민지", "다들 왔네! 오늘 뭐 할까?"),
-        MessagePreview("지훈", "오랜만에 너 누구야? 하자."),
-        MessagePreview("수빈", "이번에는 정체 절대 안 들킬 거야."),
-        MessagePreview("나", "일단 준비 완료!", true)
+        MessagePreview("민지", "다들 왔네! 오늘 뭐 할까?", timeLabel = "오후 8:14"),
+        MessagePreview("지훈", "오랜만에 너 누구야? 하자.", timeLabel = "오후 8:15"),
+        MessagePreview("수빈", "이번에는 정체 절대 안 들킬 거야.", timeLabel = "오후 8:16"),
+        MessagePreview("나", "일단 준비 완료!", isOwn = true, timeLabel = "오후 8:17")
     )
 
     val anonymousMessages = listOf(
