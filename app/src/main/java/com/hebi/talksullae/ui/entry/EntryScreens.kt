@@ -34,6 +34,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -188,6 +190,8 @@ fun OnboardingScreen(
 
 @Composable
 fun CreateRoomScreen(onCreatePreview: (RoomDraft) -> Unit, onCancel: () -> Unit) {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var name by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var requiresApproval by rememberSaveable { mutableStateOf(true) }
@@ -244,6 +248,8 @@ fun CreateRoomScreen(onCreatePreview: (RoomDraft) -> Unit, onCancel: () -> Unit)
             enabled = valid,
             onClick = {
                 if (RoomInputRules.valid(name, description)) {
+                    keyboard?.hide()
+                    focus.clearFocus()
                     onCreatePreview(RoomDraft(name.trim(), description.trim(), requiresApproval))
                 }
             }
