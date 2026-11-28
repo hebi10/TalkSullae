@@ -61,7 +61,11 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("create-room-name").performTextInput("주말 톡술래")
         composeRule.onNodeWithTag("create-room-submit").assertIsEnabled().performClick()
         composeRule.onNodeWithTag("room-screen").assertExists()
-        composeRule.onNodeWithTag("room-members-open").assertExists()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("room-members-open").fetchSemanticsNodes().size == 1
+        }
+        composeRule.onNodeWithTag("room-members-open").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("members-screen").assertIsDisplayed()
     }
 
     @Test
