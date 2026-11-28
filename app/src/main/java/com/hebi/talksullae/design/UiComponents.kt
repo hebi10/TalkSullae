@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
@@ -123,7 +125,10 @@ fun RoomCard(room: RoomPreview, onOpen: () -> Unit) {
             .clickable(onClick = onOpen)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Groups, contentDescription = null)
+            Box(
+                Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(22.dp)) }
             Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
@@ -138,7 +143,8 @@ fun RoomCard(room: RoomPreview, onOpen: () -> Unit) {
                     if (room.unreadCount > 0) {
                         Spacer(Modifier.width(8.dp))
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                             shape = CardShape
                         ) {
                             Text(
@@ -179,30 +185,34 @@ fun GameCard(game: GamePreview, onOpen: () -> Unit) {
 
 @Composable
 fun MessageBubble(message: MessagePreview) {
+    val avatar = message.avatar ?: message.sender.firstOrNull()?.toString().orEmpty()
+    val showAvatar = avatar.isNotBlank()
+    val avatarBadge: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier.size(34.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(avatar, style = MaterialTheme.typography.labelMedium, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-        horizontalArrangement = if (message.isOwn) Arrangement.End else Arrangement.Start
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, if (message.isOwn) Alignment.End else Alignment.Start),
+        verticalAlignment = Alignment.Top,
     ) {
-        Column(horizontalAlignment = if (message.isOwn) Alignment.End else Alignment.Start) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 4.dp)
-            ) {
-                message.avatar?.let {
-                    Text(
-                        it,
-                        modifier = Modifier.clearAndSetSemantics {},
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Text(
-                    message.sender,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFF26282D)
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        if (!message.isOwn && showAvatar) avatarBadge()
+        Column(
+            modifier = Modifier.weight(1f, fill = false),
+            horizontalAlignment = if (message.isOwn) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                message.sender,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFF26282D)
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Surface(
                 color = if (message.isOwn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                 shape = CardShape
@@ -214,7 +224,11 @@ fun MessageBubble(message: MessagePreview) {
                     color = if (message.isOwn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                 )
             }
+            message.timeLabel?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
+        if (message.isOwn && showAvatar) avatarBadge()
     }
 }
 

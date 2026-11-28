@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,9 +37,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
@@ -133,6 +136,9 @@ import com.hebi.talksullae.ui.safety.SafetyReportScreen
 import com.hebi.talksullae.ui.safety.SafetyReportViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -346,7 +352,7 @@ fun TalkSullaeApp(
                     title = when (route) {
                         Welcome -> "톡술래"
                         Onboarding -> "닉네임 · 아바타"
-                        Main -> if (signedUser != null && onlineProfile != null) "톡술래" else "톡술래"
+                        Main -> if (BuildConfig.DEBUG && !configured && mainTab == "rooms") "내 방" else "톡술래"
                         Room, Invite -> currentRoom.name
                         Members -> "멤버 관리"
                         Online -> "온라인 방"
@@ -362,7 +368,10 @@ fun TalkSullaeApp(
                         else -> "톡술래"
                     },
                     subtitle = when (route) {
-                        Room -> if (editingRoomChat) null else "UI 미리보기"
+                        Room -> if (editingRoomChat) null else "데모 채팅"
+                        Main -> if (BuildConfig.DEBUG && !configured) {
+                            if (mainTab == "rooms") "로컬 데모 · 온라인 방 관리 별도" else "채팅으로 즐기는 추리 게임 · 데모"
+                        } else null
                         Game -> "게임 흐름 미리보기 · 실제 플레이 아님"
                         Online -> "초대 코드 · 멤버 관리"
                         Welcome, Onboarding, SafetyReport, AccountDeletion,
@@ -637,7 +646,9 @@ fun TalkSullaeApp(
                                 onInput = { chatInput = it },
                                 onSend = {
                                     if (chatInput.isNotBlank()) {
-                                        localMessages.add(MessagePreview("나", chatInput.trim(), true))
+                                        val localTime = LocalTime.now()
+                                            .format(DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN))
+                                        localMessages.add(MessagePreview("나", chatInput.trim(), isOwn = true, timeLabel = localTime))
                                         chatInput = ""
                                     }
                                 },
@@ -803,8 +814,8 @@ private fun DemoRoomLayout(
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                if (!editingChat) RoomActions(memberCount, onMembers, onInvite)
                 RoomTabs(currentTab, onSelectTab)
+                if (!editingChat) RoomActions(memberCount, onMembers, onInvite)
                 content(if (editingChat) ({ RoomActions(memberCount, onMembers, onInvite) }) else null)
             }
         }
@@ -849,7 +860,7 @@ private fun RoomTabs(current: String, onSelect: (String) -> Unit, vertical: Bool
             tabs.forEach { tab -> RoomTab(tab, current, onSelect, Modifier.fillMaxWidth(), vertical = true) }
         }
     } else {
-        Row(group, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(group) {
             tabs.forEach { tab -> RoomTab(tab, current, onSelect, Modifier.weight(1f), vertical = false) }
         }
     }
@@ -864,22 +875,32 @@ private fun RoomTab(
         modifier = modifier.heightIn(min = 48.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(tab.id) })
             .testTag("room-tab-${tab.id}"),
-        color = if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+        color = if (vertical && selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
         contentColor = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         shape = RoundedCornerShape(6.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalArrangement = if (vertical) Arrangement.Start else Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(tab.icon, contentDescription = null, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(
-                tab.title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-            )
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalArrangement = if (vertical) Arrangement.Start else Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (vertical) {
+                    Icon(tab.icon, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    tab.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                )
+            }
+            if (!vertical) {
+                HorizontalDivider(
+                    thickness = 2.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                )
+            }
         }
     }
 }
@@ -899,6 +920,13 @@ private fun RoomsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            Text("다시 만나서 반가워요", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "친구들과 계속 이어지는 모임",
+                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             PreviewNotice("아래 목록은 로컬 데모 방입니다. 로그인한 계정의 온라인 방은 별도로 관리합니다.")
             if (onOpenOnline != null) {
                 PrimaryAction(
@@ -907,29 +935,8 @@ private fun RoomsScreen(
                     modifier = Modifier.fillMaxWidth().testTag("rooms-open-online")
                 )
             }
-            SectionTitle("내 방 · 데모")
-            Text("친구들과 계속 이어지는 모임", style = MaterialTheme.typography.bodyMedium)
-            Text("목록 상태 체험", style = MaterialTheme.typography.bodySmall)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    RoomPreviewMode.CONTENT to "목록",
-                    RoomPreviewMode.EMPTY to "빈 화면",
-                    RoomPreviewMode.LOADING to "로딩",
-                    RoomPreviewMode.OFFLINE to "오프라인"
-                ).forEach { (value, label) ->
-                    FilterChip(
-                        selected = mode == value,
-                        onClick = { mode = value },
-                        label = { Text(label) },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                            .testTag("rooms-state-${value.name}")
-                    )
-                }
-            }
         }
+        item { SectionTitle("참여 중인 데모 방") }
         when (mode) {
             RoomPreviewMode.LOADING -> item {
                 Column(
@@ -956,7 +963,19 @@ private fun RoomsScreen(
             }
         }
         item {
-            PrimaryAction("새 방 만들기", onClick = onCreate, modifier = Modifier.fillMaxWidth().testTag("rooms-create"))
+            ContentCard(modifier = Modifier.testTag("rooms-create").clickable(role = Role.Button, onClick = onCreate)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(22.dp)) }
+                    Text("새 방 만들기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+            }
         }
         item {
             TextButton(
@@ -964,6 +983,28 @@ private fun RoomsScreen(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .testTag("rooms-join-preview")
             ) { Text("초대받은 화면 보기") }
+        }
+        item {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Text("목록 상태 체험", modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    RoomPreviewMode.CONTENT to "목록",
+                    RoomPreviewMode.EMPTY to "빈 화면",
+                    RoomPreviewMode.LOADING to "로딩",
+                    RoomPreviewMode.OFFLINE to "오프라인",
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        selected = mode == value,
+                        onClick = { mode = value },
+                        label = { Text(label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("rooms-state-${value.name}"),
+                    )
+                }
+            }
         }
     }
 }
@@ -1015,7 +1056,7 @@ private fun RoomChatScreen(
                 onValueChange = onInput,
                 modifier = Modifier.weight(1f).testTag("chat-input")
                     .semantics { contentDescription = "이 기기의 데모 메시지" },
-                placeholder = { Text("데모 메시지") },
+                placeholder = { Text("메시지 입력하기 · 데모") },
                 maxLines = 3,
                 shape = RoundedCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -1037,6 +1078,7 @@ private fun RoomChatScreen(
 
 @Composable
 private fun GamePreviewBanner(onClick: () -> Unit) {
+    val game = DemoCatalog.games.first { it.id == "identity" }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
@@ -1048,19 +1090,24 @@ private fun GamePreviewBanner(onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                Modifier.size(38.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Default.SportsEsports, contentDescription = null, modifier = Modifier.size(22.dp)) }
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                Text("너 누구야?", style = MaterialTheme.typography.titleSmall)
+                Text(game.name, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "데모 게임",
+                    "데모 게임 · ${game.duration}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(
+            PrimaryAction(
+                label = "시안 보기",
                 onClick = onClick,
                 modifier = Modifier.heightIn(min = 48.dp)
                     .semantics { contentDescription = "너 누구야? 게임 시안 보기" }
-            ) { Text("시안 보기") }
+            )
         }
     }
 }
