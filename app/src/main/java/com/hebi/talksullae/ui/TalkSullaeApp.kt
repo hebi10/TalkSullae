@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -159,6 +160,13 @@ private const val ProfileEditor = "profile-editor"
 private const val ProfileLoadError = "profile-load-error"
 private const val ServiceNotices = "service-notices"
 
+private val LocalDemoRoutes = setOf(Members, Room, Game, Create, Invite)
+
+internal fun restoreTalkSullaeRoute(savedRoute: String, allowDemo: Boolean, configured: Boolean): String {
+    if (allowDemo || savedRoute !in LocalDemoRoutes) return savedRoute
+    return if (configured) Onboarding else Welcome
+}
+
 private data class NavItem(val id: String, val title: String, val icon: ImageVector)
 
 @Composable
@@ -177,6 +185,7 @@ fun TalkSullaeApp(
     val context = LocalContext.current
     val activity = context as? Activity
     val configured = remember(context) { FirebaseBridge.isReady(context) }
+    val allowDemo = BuildConfig.DEBUG && !configured
     val auth = remember(configured) { if (configured) FirebaseAuth.getInstance() else null }
     var signedUser by remember { mutableStateOf<FirebaseUser?>(auth?.currentUser) }
     var loginBusy by remember { mutableStateOf(false) }
@@ -196,7 +205,13 @@ fun TalkSullaeApp(
         auth?.addAuthStateListener(listener)
         onDispose { auth?.removeAuthStateListener(listener) }
     }
-    var route by rememberSaveable { mutableStateOf(Welcome) }
+    val routeSaver = remember(allowDemo, configured) {
+        Saver<String, String>(
+            save = { it },
+            restore = { restoreTalkSullaeRoute(it, allowDemo, configured) },
+        )
+    }
+    var route by rememberSaveable(stateSaver = routeSaver) { mutableStateOf(Welcome) }
     val reportModel: SafetyReportViewModel? = if (route == SafetyReport) viewModel() else null
     val reportGoogleUid = signedUser.googleUid()
     LaunchedEffect(reportModel, reportGoogleUid) {
@@ -352,7 +367,7 @@ fun TalkSullaeApp(
                     title = when (route) {
                         Welcome -> "톡술래"
                         Onboarding -> "닉네임 · 아바타"
-                        Main -> if (BuildConfig.DEBUG && !configured && mainTab == "rooms") "내 방" else "톡술래"
+                        Main -> if (allowDemo && mainTab == "rooms") "내 방" else "톡술래"
                         Room, Invite -> currentRoom.name
                         Members -> "멤버 관리"
                         Online -> "온라인 방"
@@ -369,14 +384,14 @@ fun TalkSullaeApp(
                     },
                     subtitle = when (route) {
                         Room -> if (editingRoomChat) null else "데모 채팅"
-                        Main -> if (BuildConfig.DEBUG && !configured) {
+                        Main -> if (allowDemo) {
                             if (mainTab == "rooms") "로컬 데모 · 온라인 방 관리 별도" else "채팅으로 즐기는 추리 게임 · 데모"
                         } else null
                         Game -> "게임 흐름 미리보기 · 실제 플레이 아님"
                         Online -> "초대 코드 · 멤버 관리"
                         Welcome, Onboarding, SafetyReport, AccountDeletion,
                         ProfileSetup, ProfileEditor, ProfileLoadError, ServiceNotices -> null
-                        else -> if (BuildConfig.DEBUG && !configured) "채팅으로 즐기는 추리 게임 · 데모" else null
+                        else -> if (allowDemo) "채팅으로 즐기는 추리 게임 · 데모" else null
                     },
                     onBack = if (route == Main || route == Welcome || route == ProfileSetup ||
                         route == ProfileLoadError || route == ServiceNotices) null else goBack
@@ -518,12 +533,12 @@ fun TalkSullaeApp(
                     )
                     Welcome -> WelcomeScreen(
                         onlineConfigured = configured && activity != null,
-                        allowPreview = BuildConfig.DEBUG && !configured,
+                        allowPreview = allowDemo,
                         onContinue = { pendingInvitePreview = false; route = Onboarding },
                         onInvitePreview = { pendingInvitePreview = true; route = Onboarding }
                     )
                     Onboarding -> OnboardingScreen(
-                        allowDemo = BuildConfig.DEBUG && !configured,
+                        allowDemo = allowDemo,
                         onContinueDemo = {
                             previewNickname = it
                             if (pendingInvitePreview) {
@@ -595,7 +610,7 @@ fun TalkSullaeApp(
                                 }
                             )
                         }
-                    } else if (BuildConfig.DEBUG && !configured) {
+                    } else if (allowDemo) {
                         when (mainTab) {
                             "rooms" -> RoomsScreen(
                                 rooms = previewRooms,
