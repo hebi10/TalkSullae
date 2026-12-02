@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -35,6 +39,15 @@ import com.hebi.talksullae.firebase.RoomChatRepository
 import com.hebi.talksullae.firebase.RoomChatPage
 import com.hebi.talksullae.ui.entry.OnboardingScreen
 import com.hebi.talksullae.ui.rooms.OnlineRoomsHost
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.onAllNodesWithTag
+import com.hebi.talksullae.game.core.GamePhase
+import com.hebi.talksullae.ui.MainNavigation
+import com.hebi.talksullae.ui.rooms.OnlineGameCatalog
+import com.hebi.talksullae.ui.rooms.OnlineIdentityGameHost
+import com.hebi.talksullae.ui.rooms.OnlineLiarGameHost
+import com.hebi.talksullae.ui.rooms.OnlineRoomWorkspace
 import java.io.File
 import java.security.MessageDigest
 import org.junit.Assume.assumeTrue
@@ -45,6 +58,18 @@ import org.junit.Test
 class StoreScreenshotsTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val roomId = "r".repeat(20)
+    private val players = listOf(
+        CloudMember("owner", "민지", "active", "고양이"),
+        CloudMember("friend1", "지훈", "active", "토끼"),
+        CloudMember("friend2", "수빈", "active", "부엉이"),
+        CloudMember("friend3", "도윤", "active", "여우")
+    )
+    private val room = CloudRoom(
+        roomId, "금요일 게임방", "친구들과 주말에 모이는 방",
+        "owner", players.size, 1, true, roomIcon = "고양이"
+    )
 
     @Before
     fun requireCaptureMode() {
@@ -59,7 +84,7 @@ class StoreScreenshotsTest {
     }
 
     @Test
-    fun login() {
+    fun loginExcludesDemo() {
         compose.setContent {
             StoreScreen("로그인") {
                 OnboardingScreen(onContinueDemo = {}, onGoogleSignIn = {}, allowDemo = false)
@@ -68,40 +93,99 @@ class StoreScreenshotsTest {
         compose.onNodeWithTag("onboarding-google-signin").performScrollTo().assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithTag("onboarding-continue").assertDoesNotExist()
         compose.onNodeWithTag("onboarding-nickname").assertDoesNotExist()
-        save("01-login")
     }
 
     @Test
-    fun onlineRooms() {
-        val repository = SampleRoomsRepository()
+    fun identityChat() {
+        mountIdentity(GamePhase.PLAYING)
+        awaitText("내 동물 별칭: 고양이").assertExists()
+        capture("01-identity-chat", awaitText("나는 미리 계획하는 게 좋아!"))
+    }
+
+    @Test
+    fun liarVote() {
+        val repository = CaptureGameRepository(roomId, players, "liar", GamePhase.VOTING)
         compose.setContent {
-            StoreScreen("온라인 방", "초대 코드 · 멤버 관리") {
-                OnlineRoomsHost("sample-owner", "샘플 계정", {}, {}, repository,
-                    chatRepository = SampleChatRepository())
+            StoreScreen {
+                OnlineLiarGameHost("owner", roomId, room.name, "owner", players, {}, repository)
             }
         }
-        compose.onNodeWithText("참여 중인 방", substring = true).assertIsDisplayed()
-        save("02-rooms")
+        val candidate = awaitTag("liar-vote-friend3")
+        show(candidate).performClick()
+        capture("02-liar-vote", candidate)
+    }
 
-        compose.onNodeWithTag("online-create-toggle").performScrollTo().performClick()
-        compose.onNodeWithTag("online-room-name").performScrollTo().assertIsDisplayed()
-        save("03-create")
-        compose.onNodeWithTag("online-create-toggle").performScrollTo().performClick()
+    @Test
+    fun identityResult() {
+        mountIdentity(GamePhase.FINISHED)
+        awaitText("정체 공개·결과").assertExists()
+        capture("03-identity-result", awaitText("고양이: 민지"))
+    }
 
-        compose.onNodeWithText("입장").performScrollTo().performClick()
-        compose.onNodeWithTag("live-room-tab-members").performClick()
-        compose.onNodeWithText("승인").performScrollTo().assertIsDisplayed()
-        save("04-approval")
-
-        compose.onNodeWithTag("live-invite-generate").performScrollTo().performClick()
-        compose.waitUntil(8_000) {
-            compose.onAllNodesWithText("코드 복사").fetchSemanticsNodes().isNotEmpty()
+    @Test
+    fun gameCatalog() {
+        compose.setContent {
+            StoreScreen {
+                OnlineRoomWorkspace(room, "games", {}, {}) {
+                    OnlineGameCatalog(room, {}, {})
+                }
+            }
         }
-        compose.onNodeWithText("코드 복사").performScrollTo().assertIsDisplayed()
-        save("05-invite")
+        capture("04-game-catalog", awaitTag("live-game-card-identity"))
+    }
 
-        compose.onNodeWithText("방장 위임").performScrollTo().assertIsDisplayed()
-        save("06-members")
+    @Test
+    fun onlineRoomsAndInvite() {
+        val repository = SampleRoomsRepository(room, players)
+        compose.setContent {
+            var roomOpen by remember { mutableStateOf(false) }
+            StoreScreen(mainTab = "rooms".takeUnless { roomOpen }) {
+                OnlineRoomsHost(
+                    "owner", "민지", {}, {}, repository, chatRepository = SampleChatRepository(),
+                    onRoomDepthChanged = { roomOpen = it }, showClose = false
+                )
+            }
+        }
+        capture("06-online-rooms", awaitText(room.name))
+
+        show(awaitText("입장")).performClick()
+        show(awaitTag("live-room-tab-members")).performClick()
+        show(awaitTag("live-invite-generate")).performClick()
+        awaitText("초대 코드 숨김").assertExists()
+        capture("05-invite-friends", awaitText("코드 복사"))
+    }
+
+    private fun mountIdentity(phase: GamePhase) {
+        val repository = CaptureGameRepository(roomId, players, "identity", phase)
+        compose.setContent {
+            StoreScreen {
+                OnlineIdentityGameHost("owner", roomId, room.name, "owner", players, {}, repository)
+            }
+        }
+    }
+
+    private fun awaitTag(tag: String): SemanticsNodeInteraction {
+        compose.waitUntil(8_000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        return compose.onNodeWithTag(tag)
+    }
+
+    private fun awaitText(text: String): SemanticsNodeInteraction {
+        compose.waitUntil(8_000) {
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+        return compose.onNodeWithText(text)
+    }
+
+    private fun show(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
+        if (runCatching { node.assertIsDisplayed() }.isFailure) node.performScrollTo()
+        return node.assertIsDisplayed()
+    }
+
+    private fun capture(name: String, anchor: SemanticsNodeInteraction) {
+        show(anchor)
+        save(name)
     }
 
     private fun save(name: String) {
@@ -154,16 +238,26 @@ class StoreScreenshotsTest {
 }
 
 @Composable
-private fun StoreScreen(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
+private fun StoreScreen(
+    title: String? = null,
+    mainTab: String? = null,
+    content: @Composable () -> Unit
+) {
     TalkSullaeTheme(darkTheme = true) {
-        Scaffold(topBar = { AppTopBar(title, subtitle, onBack = {}) }) { padding ->
-            Box(Modifier.padding(padding).consumeWindowInsets(padding)) { content() }
+        Scaffold(
+            topBar = { title?.let { AppTopBar(it, onBack = {}) } },
+            bottomBar = { mainTab?.let { MainNavigation(it, {}) } }
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { content() }
         }
     }
 }
 
-private class SampleRoomsRepository : OnlineRoomsRepository {
-    private var sample = CloudRoom("r".repeat(20), "금요일 모임", "친구들과 함께하는 주말 모임", "sample-owner", 2, 1, true)
+private class SampleRoomsRepository(
+    room: CloudRoom,
+    private val players: List<CloudMember>
+) : OnlineRoomsRepository {
+    private var sample = room
     private var roomListener: ((CloudRoom?) -> Unit)? = null
 
     override fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit, onError: (String) -> Unit): ListenerRegistration {
@@ -178,11 +272,7 @@ private class SampleRoomsRepository : OnlineRoomsRepository {
     }
 
     override fun watchMembers(roomId: String, onResult: (List<CloudMember>) -> Unit, onError: (String) -> Unit): ListenerRegistration {
-        onResult(listOf(
-            CloudMember("sample-owner", "샘플 계정", "active"),
-            CloudMember("sample-pending", "하늘", "pending"),
-            CloudMember("sample-member", "지우", "active")
-        ))
+        onResult(players + CloudMember("sample-pending", "하늘", "pending", "판다"))
         return ListenerRegistration {}
     }
 

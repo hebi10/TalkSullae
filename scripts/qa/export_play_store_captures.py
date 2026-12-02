@@ -8,7 +8,15 @@ from pathlib import Path
 from capture_matrix import PACKAGE, adb
 
 
-SCREENS = ("01-login", "02-rooms", "03-create", "04-approval", "05-invite", "06-members")
+SCREENS = (
+    "01-identity-chat",
+    "02-liar-vote",
+    "03-identity-result",
+    "04-game-catalog",
+    "05-invite-friends",
+    "06-online-rooms",
+)
+CAPTURE_TEST_COUNT = 6
 
 
 def export_screenshots(output):
@@ -27,7 +35,7 @@ def export_screenshots(output):
     report.write_text(instrumentation, encoding="utf-8")
     try:
         subprocess.run([
-            sys.executable, str(Path(__file__).with_name("assert_instrumentation.py")), str(report), "2"
+            sys.executable, str(Path(__file__).with_name("assert_instrumentation.py")), str(report), str(CAPTURE_TEST_COUNT)
         ], check=True)
     except subprocess.CalledProcessError:
         print(instrumentation, file=sys.stderr)
