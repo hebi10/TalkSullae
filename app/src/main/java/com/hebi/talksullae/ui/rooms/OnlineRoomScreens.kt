@@ -653,7 +653,9 @@ internal fun OnlineRoomsHost(
                                             Intent.EXTRA_TEXT,
                                             "${room.name} 톡술래 초대\n$link\n\n" +
                                                 "앱이 없다면 Google Play에서 톡술래를 설치해 주세요.\n" +
-                                                "https://play.google.com/store/apps/details?id=com.hebi.talksullae\n\n" +
+                                                "https://play.google.com/store/apps/details?id=com.hebi.talksullae\n" +
+                                                "비공개 테스트 초대를 받은 경우에는 등록된 계정으로 참여해 주세요.\n" +
+                                                "https://play.google.com/apps/testing/com.hebi.talksullae\n\n" +
                                                 "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요.\n" +
                                                 "초대 코드: ${invite.code}"
                                         )
