@@ -93,7 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.hebi.talksullae.data.DemoRoomMembers
+import com.hebi.talksullae.data.LOCAL_DEMO_MEMBER_ID
 import com.hebi.talksullae.data.RoomDraft
 import com.hebi.talksullae.data.RoomPreview
 import com.hebi.talksullae.data.RoomPreviewMode
@@ -104,7 +104,9 @@ import com.hebi.talksullae.ui.entry.UserProfileEditorScreen
 import com.hebi.talksullae.ui.entry.ServiceNoticeScreen
 import com.hebi.talksullae.ui.rooms.InviteScreen
 import com.hebi.talksullae.ui.rooms.MembersScreen
-import com.hebi.talksullae.data.DemoCatalog
+import com.hebi.talksullae.data.DemoData
+import com.hebi.talksullae.data.DemoIdentityRound
+import com.hebi.talksullae.data.localDemoData
 import com.hebi.talksullae.data.GamePreview
 import com.hebi.talksullae.data.MessagePreview
 import com.hebi.talksullae.design.AppTopBar
@@ -185,7 +187,8 @@ fun TalkSullaeApp(
     val context = LocalContext.current
     val activity = context as? Activity
     val configured = remember(context) { FirebaseBridge.isReady(context) }
-    val allowDemo = BuildConfig.DEBUG && !configured
+    val demo = if (BuildConfig.DEBUG && !configured) localDemoData else null
+    val allowDemo = demo != null
     val auth = remember(configured) { if (configured) FirebaseAuth.getInstance() else null }
     var signedUser by remember { mutableStateOf<FirebaseUser?>(auth?.currentUser) }
     var loginBusy by remember { mutableStateOf(false) }
@@ -309,18 +312,20 @@ fun TalkSullaeApp(
     var roomTab by rememberSaveable { mutableStateOf("chat") }
     var gameId by rememberSaveable { mutableStateOf("identity") }
     var gamePhase by rememberSaveable { mutableStateOf("lobby") }
-    var selectedRoom by rememberSaveable { mutableStateOf("friday") }
+    var selectedRoom by rememberSaveable { mutableStateOf(demo?.rooms?.firstOrNull()?.id.orEmpty()) }
     var chatInput by rememberSaveable { mutableStateOf("") }
     var previewNickname by rememberSaveable { mutableStateOf("게스트") }
     var pendingInvitePreview by rememberSaveable { mutableStateOf(false) }
-    val previewRooms = remember { mutableStateListOf<RoomPreview>().apply { addAll(DemoCatalog.rooms) } }
+    val previewRooms = remember(demo) {
+        mutableStateListOf<RoomPreview>().apply { addAll(demo?.rooms.orEmpty()) }
+    }
     val kickedMembers = remember { mutableStateMapOf<String, Set<String>>() }
     val ownerOverrides = remember { mutableStateMapOf<String, String>() }
-    val roomMembers = DemoRoomMembers.initialMembers(selectedRoom).filterNot {
+    val roomMembers = demo?.initialMembers(selectedRoom).orEmpty().filterNot {
         it.id in (kickedMembers[selectedRoom] ?: emptySet())
     }
-    val ownerId = ownerOverrides[selectedRoom] ?: DemoRoomMembers.initialOwner(selectedRoom)
-    val isRoomOwner = ownerId == DemoRoomMembers.MY_ID
+    val ownerId = ownerOverrides[selectedRoom] ?: demo?.initialOwner(selectedRoom).orEmpty()
+    val isRoomOwner = ownerId == LOCAL_DEMO_MEMBER_ID
     val localMessages = remember { mutableStateListOf<MessagePreview>() }
 
     val openRoom: (String) -> Unit = {
@@ -354,8 +359,10 @@ fun TalkSullaeApp(
     BackHandler(enabled = route != Main && route != Welcome && route != ProfileSetup &&
         route != ProfileLoadError && route != ServiceNotices) { goBack() }
 
-    val currentRoom = previewRooms.firstOrNull { it.id == selectedRoom } ?: previewRooms.first()
-    val selectedGame = DemoCatalog.games.firstOrNull { it.id == gameId } ?: DemoCatalog.games.first()
+    val currentRoom = previewRooms.firstOrNull { it.id == selectedRoom } ?: previewRooms.firstOrNull()
+    val selectedGame = demo?.games?.let { games ->
+        games.firstOrNull { it.id == gameId } ?: games.firstOrNull()
+    }
     val editingRoomChat = route == Room && roomTab == "chat" &&
         WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
@@ -366,12 +373,12 @@ fun TalkSullaeApp(
                 if (!(route == Main && signedUser != null && onlineProfile != null && !profileLoading)) AppTopBar(
                     title = when (route) {
                         Welcome -> "톡술래"
-                        Onboarding -> "닉네임 · 아바타"
+                        Onboarding -> if (allowDemo) "닉네임 · 아바타" else "로그인"
                         Main -> if (allowDemo && mainTab == "rooms") "내 방" else "톡술래"
-                        Room, Invite -> currentRoom.name
+                        Room, Invite -> currentRoom?.name ?: "톡술래"
                         Members -> "멤버 관리"
                         Online -> "온라인 방"
-                        Game -> selectedGame.name
+                        Game -> selectedGame?.name ?: "톡술래"
                         Create -> "새 방 만들기"
                         Settings -> "설정"
                         SafetyReport -> "안전 신고"
@@ -541,8 +548,8 @@ fun TalkSullaeApp(
                         allowDemo = allowDemo,
                         onContinueDemo = {
                             previewNickname = it
-                            if (pendingInvitePreview) {
-                                selectedRoom = "friends"
+                            if (pendingInvitePreview && demo != null) {
+                                selectedRoom = demo.invitedRoomId
                                 route = Invite
                             } else {
                                 route = Main
@@ -610,7 +617,7 @@ fun TalkSullaeApp(
                                 }
                             )
                         }
-                    } else if (allowDemo) {
+                    } else if (demo != null) {
                         when (mainTab) {
                             "rooms" -> RoomsScreen(
                                 rooms = previewRooms,
@@ -618,12 +625,12 @@ fun TalkSullaeApp(
                                 onCreate = { route = Create },
                                 onOpenOnline = if (signedUser != null) ({ route = Online }) else null,
                                 onInvitePreview = {
-                                    selectedRoom = "friends"
+                                    selectedRoom = demo.invitedRoomId
                                     pendingInvitePreview = true
                                     route = Invite
                                 }
                             )
-                            "records" -> RankingsScreen(title = "내 기록")
+                            "records" -> RankingsScreen(title = "내 기록", demo = demo)
                             else -> ProfileScreen(
                                 darkTheme = isDark,
                                 onThemeChange = { isDark = it },
@@ -644,7 +651,7 @@ fun TalkSullaeApp(
                             onBack = { route = Onboarding }
                         )
                     }
-                    Room -> DemoRoomLayout(
+                    Room -> if (demo != null) DemoRoomLayout(
                         currentTab = roomTab,
                         onSelectTab = { roomTab = it },
                         memberCount = roomMembers.size,
@@ -654,7 +661,8 @@ fun TalkSullaeApp(
                     ) { scrollableActions ->
                         when (roomTab) {
                             "chat" -> RoomChatScreen(
-                                messages = DemoCatalog.roomMessages + localMessages,
+                                messages = demo.roomMessages + localMessages,
+                                featuredGame = demo.games.first { it.id == "identity" },
                                 editingChat = editingRoomChat,
                                 scrollableActions = scrollableActions,
                                 input = chatInput,
@@ -673,16 +681,17 @@ fun TalkSullaeApp(
                                     route = Game
                                 }
                             )
-                            "games" -> GamesScreen { game ->
+                            "games" -> GamesScreen(demo.games) { game ->
                                 gameId = game.id
                                 gamePhase = "lobby"
                                 route = Game
                             }
-                            else -> RankingsScreen(title = "금요일 게임방 · 시즌 3")
+                            else -> RankingsScreen(title = demo.rankingTitle, demo = demo)
                         }
                     }
-                    Game -> GamePreviewScreen(
+                    Game -> if (demo != null && selectedGame != null) GamePreviewScreen(
                         game = selectedGame,
+                        demo = demo,
                         phase = gamePhase,
                         onNext = { gamePhase = it },
                         onRoom = {
@@ -714,7 +723,7 @@ fun TalkSullaeApp(
                             )
                         }
                     }
-                    Create -> CreateRoomScreen(
+                    Create -> if (allowDemo) CreateRoomScreen(
                         onCreatePreview = { draft ->
                             val roomId = "local-${previewRooms.size + 1}"
                             previewRooms.add(
@@ -732,14 +741,16 @@ fun TalkSullaeApp(
                         },
                         onCancel = { route = Main }
                     )
-                    Invite -> InviteScreen(
+                    Invite -> if (demo != null && currentRoom != null) InviteScreen(
                         roomName = currentRoom.name,
+                        hostName = demo.inviteHostName,
+                        requesterName = demo.requesterName,
                         isOwner = isRoomOwner,
                         guestOnly = pendingInvitePreview,
                         onViewMembers = { pendingInvitePreview = false; route = Members },
                         onBack = goBack
                     )
-                    Members -> MembersScreen(
+                    Members -> if (currentRoom != null) MembersScreen(
                         roomName = currentRoom.name,
                         members = roomMembers,
                         ownerId = ownerId,
@@ -1027,6 +1038,7 @@ private fun RoomsScreen(
 @Composable
 private fun RoomChatScreen(
     messages: List<MessagePreview>,
+    featuredGame: GamePreview,
     editingChat: Boolean,
     scrollableActions: (@Composable () -> Unit)?,
     input: String,
@@ -1054,7 +1066,7 @@ private fun RoomChatScreen(
             item(key = "game-banner") {
                 Column(Modifier.padding(bottom = 8.dp)) {
                     scrollableActions?.invoke()
-                    GamePreviewBanner(onGame)
+                    GamePreviewBanner(featuredGame, onGame)
                 }
             }
             items(messages) { item ->
@@ -1092,8 +1104,7 @@ private fun RoomChatScreen(
 }
 
 @Composable
-private fun GamePreviewBanner(onClick: () -> Unit) {
-    val game = DemoCatalog.games.first { it.id == "identity" }
+private fun GamePreviewBanner(game: GamePreview, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
@@ -1128,7 +1139,7 @@ private fun GamePreviewBanner(onClick: () -> Unit) {
 }
 
 @Composable
-private fun GamesScreen(onGame: (GamePreview) -> Unit) {
+private fun GamesScreen(games: List<GamePreview>, onGame: (GamePreview) -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("game-list"),
         contentPadding = PaddingValues(16.dp),
@@ -1138,14 +1149,14 @@ private fun GamesScreen(onGame: (GamePreview) -> Unit) {
             PreviewNotice()
             SectionTitle("어떤 게임을 할까요?")
         }
-        items(DemoCatalog.games, key = { it.id }) { game ->
+        items(games, key = { it.id }) { game ->
             GameCard(game, onOpen = { onGame(game) })
         }
     }
 }
 
 @Composable
-private fun RankingsScreen(title: String) {
+private fun RankingsScreen(title: String, demo: DemoData) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("ranking-screen"),
         contentPadding = PaddingValues(16.dp),
@@ -1154,9 +1165,9 @@ private fun RankingsScreen(title: String) {
         item {
             PreviewNotice("시즌 점수는 예시이며 실제 경기 결과가 아닙니다.")
             SectionTitle(title)
-            Text("2026년 11월 · 예시 시즌", style = MaterialTheme.typography.bodySmall)
+            Text(demo.seasonLabel, style = MaterialTheme.typography.bodySmall)
         }
-        items(DemoCatalog.ranking) { player ->
+        items(demo.ranking) { player ->
             ContentCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${player.place}위", style = MaterialTheme.typography.titleMedium)
@@ -1311,7 +1322,6 @@ private fun UnavailableScreen(title: String, description: String, onBack: () -> 
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        PreviewNotice()
         CenteredInfo(title, description)
         PrimaryAction("돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
     }
@@ -1320,6 +1330,7 @@ private fun UnavailableScreen(title: String, description: String, onBack: () -> 
 @Composable
 private fun GamePreviewScreen(
     game: GamePreview,
+    demo: DemoData,
     phase: String,
     onNext: (String) -> Unit,
     onRoom: () -> Unit
@@ -1333,15 +1344,15 @@ private fun GamePreviewScreen(
         return
     }
     when (phase) {
-        "lobby" -> LobbyPreview(onNext = { onNext("chat") })
-        "chat" -> AnonymousChatPreview(onNext = { onNext("guess") })
-        "guess" -> GuessPreview(onNext = { onNext("result") })
-        else -> ResultPreview(onRoom = onRoom)
+        "lobby" -> LobbyPreview(demo.identityRound, onNext = { onNext("chat") })
+        "chat" -> AnonymousChatPreview(demo, onNext = { onNext("guess") })
+        "guess" -> GuessPreview(demo.identityRound.guessAliases, onNext = { onNext("result") })
+        else -> ResultPreview(demo.identityRound.resultLines, onRoom = onRoom)
     }
 }
 
 @Composable
-private fun LobbyPreview(onNext: () -> Unit) {
+private fun LobbyPreview(round: DemoIdentityRound, onNext: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -1350,8 +1361,8 @@ private fun LobbyPreview(onNext: () -> Unit) {
             PreviewNotice("대기실은 시연용입니다. 실제 참가·준비·시작 권한은 연결되지 않았습니다.")
             SectionTitle("게임 대기실")
             ContentCard {
-                Text("너 누구야? · 준비 4/5명 (예시)", style = MaterialTheme.typography.titleMedium)
-                listOf("민지", "지훈", "수빈", "도윤", "나").forEach { name ->
+                Text(round.lobbyTitle, style = MaterialTheme.typography.titleMedium)
+                round.lobbyMembers.forEach { name ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 40.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1360,7 +1371,7 @@ private fun LobbyPreview(onNext: () -> Unit) {
                         Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            if (name == "도윤") "준비 대기" else "준비 완료",
+                            if (name == round.waitingFor) "준비 대기" else "준비 완료",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1376,7 +1387,8 @@ private fun LobbyPreview(onNext: () -> Unit) {
 }
 
 @Composable
-private fun AnonymousChatPreview(onNext: () -> Unit) {
+private fun AnonymousChatPreview(demo: DemoData, onNext: () -> Unit) {
+    val round = demo.identityRound
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("anonymous-chat-preview"),
@@ -1385,15 +1397,15 @@ private fun AnonymousChatPreview(onNext: () -> Unit) {
         ) {
             item(key = "round-preview") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PreviewNotice("정적 익명 채팅 시안 · 타이머 02:35는 실제 카운트다운이 아닙니다.")
+                    PreviewNotice("정적 익명 채팅 시안 · 타이머 ${round.timer}는 실제 카운트다운이 아닙니다.")
                     ContentCard {
-                        Text("너 누구야? · ROUND 1 · 02:35 (예시)", style = MaterialTheme.typography.bodySmall)
-                        Text("친구 중 무인도에서 가장 오래 살아남을 사람은?", style = MaterialTheme.typography.titleMedium)
-                        Text("내 익명 정체: 부엉이", style = MaterialTheme.typography.bodyMedium)
+                        Text("너 누구야? · ROUND 1 · ${round.timer} (예시)", style = MaterialTheme.typography.bodySmall)
+                        Text(round.prompt, style = MaterialTheme.typography.titleMedium)
+                        Text("내 익명 정체: ${round.ownAlias}", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
-            items(DemoCatalog.anonymousMessages) { message -> MessageBubble(message) }
+            items(demo.anonymousMessages) { message -> MessageBubble(message) }
         }
         PrimaryAction(
             "정체 추리 시안 보기",
@@ -1404,8 +1416,7 @@ private fun AnonymousChatPreview(onNext: () -> Unit) {
 }
 
 @Composable
-private fun GuessPreview(onNext: () -> Unit) {
-    val aliases = listOf("고양이", "토끼", "강아지", "여우")
+private fun GuessPreview(aliases: List<String>, onNext: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1426,7 +1437,7 @@ private fun GuessPreview(onNext: () -> Unit) {
 }
 
 @Composable
-private fun ResultPreview(onRoom: () -> Unit) {
+private fun ResultPreview(resultLines: List<String>, onRoom: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -1434,10 +1445,14 @@ private fun ResultPreview(onRoom: () -> Unit) {
         PreviewNotice("정적 결과 예시 · 실제 기록·점수·정체는 저장하지 않습니다.")
         SectionTitle("정체 공개!")
         ContentCard {
-            Text("성공한 추리: 3 / 4", style = MaterialTheme.typography.titleMedium)
-            Text("정체 적중: 3 × 100점 = 300점", style = MaterialTheme.typography.bodyMedium)
-            Text("위장 보너스: +20점", style = MaterialTheme.typography.bodyMedium)
-            Text("내 획득 점수: +320점 (예시)", style = MaterialTheme.typography.titleSmall)
+            resultLines.forEachIndexed { index, line ->
+                val style = when (index) {
+                    0 -> MaterialTheme.typography.titleMedium
+                    resultLines.lastIndex -> MaterialTheme.typography.titleSmall
+                    else -> MaterialTheme.typography.bodyMedium
+                }
+                Text(line, style = style)
+            }
         }
         PrimaryAction("방 채팅으로 돌아가기", onClick = onRoom, modifier = Modifier.fillMaxWidth())
     }

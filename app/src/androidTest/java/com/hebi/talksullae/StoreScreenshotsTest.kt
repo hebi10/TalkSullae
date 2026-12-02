@@ -61,11 +61,13 @@ class StoreScreenshotsTest {
     @Test
     fun login() {
         compose.setContent {
-            StoreScreen("닉네임 · 아바타") {
-                OnboardingScreen(onContinueDemo = {}, onGoogleSignIn = {})
+            StoreScreen("로그인") {
+                OnboardingScreen(onContinueDemo = {}, onGoogleSignIn = {}, allowDemo = false)
             }
         }
         compose.onNodeWithTag("onboarding-google-signin").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("onboarding-continue").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding-nickname").assertDoesNotExist()
         save("01-login")
     }
 

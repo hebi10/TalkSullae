@@ -36,7 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hebi.talksullae.data.DemoRoomMembers
+import com.hebi.talksullae.data.LOCAL_DEMO_MEMBER_ID
 import com.hebi.talksullae.data.JoinPreviewState
 import com.hebi.talksullae.data.MemberPreview
 import com.hebi.talksullae.data.joinStateMessage
@@ -48,6 +48,8 @@ import com.hebi.talksullae.design.SectionTitle
 @Composable
 fun InviteScreen(
     roomName: String,
+    hostName: String,
+    requesterName: String,
     isOwner: Boolean,
     onViewMembers: () -> Unit,
     onBack: () -> Unit,
@@ -90,7 +92,7 @@ fun InviteScreen(
             }
             ContentCard {
                 Text("가입 요청 미리보기", style = MaterialTheme.typography.titleMedium)
-                Text("예진 · 요청 상태: " + when (requestOutcome) {
+                Text("$requesterName · 요청 상태: " + when (requestOutcome) {
                     "approved" -> "로컬 승인 시연"
                     "declined" -> "로컬 거절 시연"
                     else -> "승인 대기"
@@ -121,6 +123,7 @@ fun InviteScreen(
         } else {
             GuestInvitationStates(
                 roomName = roomName,
+                hostName = hostName,
                 currentState = joinState,
                 onStateChange = { joinState = it }
             )
@@ -134,13 +137,14 @@ fun InviteScreen(
 @Composable
 private fun GuestInvitationStates(
     roomName: String,
+    hostName: String,
     currentState: JoinPreviewState,
     onStateChange: (JoinPreviewState) -> Unit
 ) {
     val detail = joinStateMessage(currentState)
     ContentCard {
         Text(roomName, style = MaterialTheme.typography.titleMedium)
-        Text("방장: 민지 · 초대/가입 UI 예시", style = MaterialTheme.typography.bodySmall)
+        Text("방장: $hostName · 초대/가입 UI 예시", style = MaterialTheme.typography.bodySmall)
         Text(detail.first, style = MaterialTheme.typography.titleMedium)
         Text(detail.second, style = MaterialTheme.typography.bodyMedium)
         when (currentState) {
@@ -194,7 +198,7 @@ fun MembersScreen(
     onKickPreview: (String) -> Unit,
     onTransferPreview: (String) -> Unit
 ) {
-    val isOwner = ownerId == DemoRoomMembers.MY_ID
+    val isOwner = ownerId == LOCAL_DEMO_MEMBER_ID
     var activeMember by remember { mutableStateOf<MemberPreview?>(null) }
     var action by remember { mutableStateOf("") }
 
@@ -232,7 +236,7 @@ fun MembersScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (isOwner && member.id != DemoRoomMembers.MY_ID) {
+                    if (isOwner && member.id != LOCAL_DEMO_MEMBER_ID) {
                         var menuExpanded by remember { mutableStateOf(false) }
                         androidx.compose.foundation.layout.Box {
                             IconButton(
