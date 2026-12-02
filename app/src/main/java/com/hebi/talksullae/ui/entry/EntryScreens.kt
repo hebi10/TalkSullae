@@ -47,7 +47,7 @@ import com.hebi.talksullae.design.PreviewNotice
 import com.hebi.talksullae.design.PrimaryAction
 
 @Composable
-fun WelcomeScreen(onlineConfigured: Boolean, onContinue: () -> Unit, onInvitePreview: () -> Unit, allowPreview: Boolean = true) {
+fun WelcomeScreen(onlineConfigured: Boolean, onContinue: () -> Unit, onInvitePreview: () -> Unit, allowPreview: Boolean) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -69,8 +69,7 @@ fun WelcomeScreen(onlineConfigured: Boolean, onContinue: () -> Unit, onInvitePre
             }
             PreviewNotice(
                 when {
-                    onlineConfigured && !allowPreview -> "Google 계정으로 로그인해 친구들과 실제 채팅과 게임을 시작할 수 있습니다."
-                    onlineConfigured -> "Google 계정으로 로그인하면 온라인 방을 이용할 수 있습니다. 채팅과 게임은 데모에서 미리 볼 수 있습니다."
+                    onlineConfigured -> "Google 계정으로 로그인해 친구들과 채팅과 게임을 시작할 수 있습니다."
                     allowPreview -> "이 빌드는 기기에서 데모를 체험할 수 있습니다."
                     else -> "온라인 로그인에 연결할 수 없습니다. 앱을 업데이트한 뒤 다시 시도해 주세요."
                 }
@@ -97,7 +96,7 @@ fun OnboardingScreen(
     onGoogleSignIn: (() -> Unit)? = null,
     signInBusy: Boolean = false,
     authError: String? = null,
-    allowDemo: Boolean = true
+    allowDemo: Boolean
 ) {
     val context = LocalContext.current
     var policyLinkError by rememberSaveable { mutableStateOf(false) }
