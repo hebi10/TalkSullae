@@ -40,8 +40,8 @@ Actions Variables:
 
 ## 3. 검증 절차
 1. `2-F Play closed release readiness (never publishes)` 워크플로를 `main`에서 실행합니다. `talksullae-2f-readiness` 보고서의 `config_status`, `blocking_configuration`을 확인합니다.
-2. 설정이 있으면 동일 워크플로에서 **기존 앱/트랙 및 현재 소스 versionCode > Play 최대 버전코드**를 API로 점검합니다. 이것은 업로드가 아닙니다.
-3. `Play closed-testing guarded publisher`의 `check`로 재확인합니다.
+2. 2-F는 동일한 main SHA의 `play-internal.yml` 자동 읽기 전용 점검 결과로 **기존 앱·비공개 트랙과 현재 소스 versionCode > Play 최대 버전코드**를 검증합니다. 승인된 경로에서 읽은 트랙 ID의 SHA-256과 지정된 ID를 대조합니다. 실행 출처, 성공 여부, 앱 ID, 미게시 상태와 버전 조건이 일치해야 합니다. 1시간이 넘었거나 자료가 없으면 차단합니다. 수동 재점검은 동일한 main 커밋의 자동 읽기 전용 점검을 먼저 다시 실행하여 최신 자료를 확보한 후 진행합니다. 이것은 업로드가 아닙니다.
+3. 트랙 목록은 기존 `play-internal.yml`의 수동 `check`에서도 확인할 수 있습니다. 2-F 자체는 Google 인증을 발급받지 않으며 게시 시점의 API 재확인과 별도 승인 조건은 유지됩니다.
 4. `build`는 **전체 Android/Firebase QA** 통과 후에만 기존 고정 키로 서명한 AAB를 만들고 인증서·Firebase 리소스·Bundletool·패키지/버전을 검증합니다.
 5. `deploy`는 동일 조건을 충족해야 비공개 트랙만 API로 제출합니다. API `track_assigned`는 심사 승인이나 테스터 설치 완료가 아닙니다.
 6. Play Console에서 심사·릴리스 상태와 테스터 링크를 확인합니다. 그다음 두 Google 계정/두 단말의 로그인·방 관리 E2E를 수행합니다.
@@ -49,4 +49,4 @@ Actions Variables:
 ## 안전 기준
 - `2-F` 진단에서는 로그인 설정의 존재와 형식만 확인합니다. 실제 비밀번호/인증서/키 유효성 검증은 서명 AAB `build`에서 수행합니다.
 - `2-F`의 unsigned AAB는 컴파일 전용이며 Play에 제출하거나 QA 통과 결과를 대신하지 않습니다.
-- App Check·신고/차단·계정 삭제 기능, 카카오 공유와 4종 게임 등은 여전히 후속 구현 범위입니다.
+- App Check·신고/차단·계정 삭제, 초대 공유와 4종 게임의 운영 검증은 별도입니다.
