@@ -38,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.hebi.talksullae.update.PlayUpdateNotice
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,7 +90,8 @@ internal fun OnlineRoomsHost(
     incomingNotification: RoomNotificationTarget? = null,
     notificationDeliveryId: Long = 0L,
     onNotificationHandled: () -> Unit = {},
-    showClose: Boolean = true
+    showClose: Boolean = true,
+    allowUpdate: () -> Boolean = { false },
 ) {
     val repo = remember(repository) { repository ?: CloudRoomsRepository() }
     val factory = remember(uid, repo) {
@@ -221,6 +223,15 @@ internal fun OnlineRoomsHost(
         }
     }
 
+    val canShowUpdate = {
+        val current = vm.state.value
+        allowUpdate() && !current.loading && !current.working && current.error == null &&
+            current.selectedId == null && current.pendingJoinCode == null && notificationDestination == null &&
+            !createVisible && joinCode.isBlank() && confirmation == null && confirmInviteRoomId == null &&
+            revokeInvite == null && editRoomId == null && iconRoomId == null && archiveRoomId == null &&
+            !chatVisible && !identityVisible && !liarVisible && !forbiddenVisible && !balanceVisible && !recordsVisible
+    }
+    PlayUpdateNotice(canShowUpdate, installNotice = false)
     BackHandler(enabled = state.selectedId != null) {
         when {
             identityVisible -> identityVisible = false
@@ -348,6 +359,7 @@ internal fun OnlineRoomsHost(
             .testTag("online-rooms-host"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        PlayUpdateNotice(canShowUpdate, installNotice = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (state.selectedId == null) {
