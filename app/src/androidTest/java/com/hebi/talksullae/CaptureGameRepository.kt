@@ -29,7 +29,7 @@ internal class CaptureGameRepository(
     private fun snapshot():OnlineGameSnapshot {
         val terminal=phase==GamePhase.FINISHED||phase==GamePhase.REVEAL
         val public:Map<String,Any> = when(id){
-            "identity"-> if(terminal)mapOf("publishedResult" to "고양이: 민지\n토끼: 지훈\n부엉이: 수빈\n여우: 도윤")
+            "identity"-> if(terminal)mapOf("publishedResult" to "고양이 = 민지 (300점)\n토끼 = 지훈 (100점)\n부엉이 = 수빈 (120점)\n여우 = 도윤 (120점)")
                 else mapOf("prompt" to "우리 중 여행 계획을 가장 잘 세울 사람은?","options" to listOf("고양이","토끼","부엉이","여우"))
             "liar"-> if(terminal)mapOf("publishedResult" to "라이어: 도윤\n승리: 일반 참가자")
                 else if(phase==GamePhase.VOTING)mapOf("notice" to if(guess)"guess" else "vote",
@@ -74,7 +74,11 @@ internal class CaptureGameRepository(
     override suspend fun submitAction(roomId:String,sessionId:String,gameId:String,rulesVersion:Int,revision:Long,requestId:String,action:Map<String,Any>)=revision+1
     override suspend fun restoreMySession(roomId:String,sessionId:String):Pair<OnlineGameSnapshot,Map<*,*>?> =
         snapshot() to when(id){
-            "identity"->mapOf("alias" to "고양이","submitted" to submitted)
+            "identity"->if(phase==GamePhase.FINISHED || phase==GamePhase.REVEAL)
+                mapOf("submitted" to true,"result" to mapOf(
+                    "rawScore" to 300,"seasonPoints" to 106,
+                    "verdicts" to mapOf("토끼" to true,"부엉이" to true,"여우" to true)))
+                else mapOf("alias" to "고양이","submitted" to submitted)
             "liar"->if(role=="liar")mapOf("role" to role,"submitted" to submitted) else mapOf("role" to role,"topic" to "커피","submitted" to submitted)
             "forbidden"->mapOf("otherWords" to listOf(mapOf("uid" to "friend1","word" to "커피"),mapOf("uid" to "friend2","word" to "여행")),"eliminated" to eliminated)
             else->mapOf("submitted" to submitted,"ownChoice" to if(submitted)"A" else null)

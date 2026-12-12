@@ -43,7 +43,8 @@ import kotlin.math.max
 internal fun OnlineBalanceGameHost(
     uid:String,roomId:String,roomName:String,ownerId:String,
     members:List<CloudMember>,onBack:()->Unit,
-    repository:OnlineGameSessionRepository?=null
+    repository:OnlineGameSessionRepository?=null,
+    onRecords: (() -> Unit)? = null
 ){
     val repo=remember(repository){repository?:FirestoreOnlineGameSessionRepository()}
     val factory=remember(repo){
@@ -72,6 +73,7 @@ internal fun OnlineBalanceGameHost(
     var prediction by remember(session?.session?.sessionId,phase){mutableStateOf("")}
     var now by remember {mutableLongStateOf(System.currentTimeMillis())}
     val deadline=session?.session?.deadlineEpochMillis
+        ?.takeUnless { phase == GamePhase.WAITING || phase == GamePhase.READY }
     LaunchedEffect(deadline){
         while(deadline!=null){
             now=System.currentTimeMillis()
@@ -138,6 +140,7 @@ internal fun OnlineBalanceGameHost(
             )
             if(phase==GamePhase.WAITING||phase==GamePhase.READY){
                 Text("참가 ${session.participants.size}명 · 최소 2명, 최대 10명")
+                Text("참가·준비 변경 없이 24시간이 지나면 대기실이 닫힙니다.", style = MaterialTheme.typography.bodySmall)
                 Text(lobbyReadinessLabel(session.participants.size, session.participants.count { it.ready }, 2, phase, session.fromCache),
                     style = MaterialTheme.typography.bodySmall)
                 session.participants.forEach{player->
@@ -243,6 +246,7 @@ internal fun OnlineBalanceGameHost(
                 }
             }
             if(phase==GamePhase.REVEAL||phase==GamePhase.FINISHED){
+                MyRoundResult(state.personal, onRecords)
                 ContentCard {
                     Text("전체 선택·예측 결과",style=MaterialTheme.typography.titleMedium)
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -264,7 +268,7 @@ internal fun OnlineBalanceGameHost(
                 }
             }
             if(phase==GamePhase.CANCELLED){
-                Text("게임이 취소됐습니다.")
+                Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
                 OutlinedButton(onClick=vm::refresh,enabled=!state.busy,
                     modifier=Modifier.fillMaxWidth().testTag("balance-cancelled-refresh")){
                     Text("새 게임 다시 확인")

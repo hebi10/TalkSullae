@@ -119,7 +119,8 @@ class StoreScreenshotsTest {
     fun identityResult() {
         mountIdentity(GamePhase.FINISHED)
         awaitText("정체 공개·결과").assertExists()
-        capture("03-identity-result", awaitText("고양이: 민지"))
+        awaitText("내 점수 300점 · 시즌 +106점")
+        capture("03-identity-result", awaitText("고양이 = 민지 (300점)"))
     }
 
     @Test

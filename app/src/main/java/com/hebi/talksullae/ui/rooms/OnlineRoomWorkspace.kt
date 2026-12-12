@@ -132,7 +132,7 @@ internal fun OnlineGameCatalog(room: CloudRoom, onResume:(String)->Unit, onOpen:
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("live-game-list"), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("게임 선택", style=MaterialTheme.typography.titleLarge)
-        Text("방 멤버 ${room.memberCount}명 · 인원 조건이 맞는 게임부터 표시합니다.", style=MaterialTheme.typography.bodySmall,
+        Text("방 멤버 ${room.memberCount}명 · 시작하려면 대기실 참가자가 모두 준비해야 합니다.", style=MaterialTheme.typography.bodySmall,
             color=MaterialTheme.colorScheme.onSurfaceVariant)
         room.activeGameSessionId?.let { ActiveRoomGameBanner(room.id,it,onResume) }
         gamesForRoom(room.memberCount).forEach { game ->
@@ -149,6 +149,7 @@ internal fun OnlineGameCatalog(room: CloudRoom, onResume:(String)->Unit, onOpen:
                         Text(game.rules,style=MaterialTheme.typography.bodyMedium)
                     }
                 }
+                GameRulesButton(game)
                 val missingMembers = game.minimumPlayers - room.memberCount
                 if (missingMembers > 0) {
                     Text("시작하려면 방 멤버가 ${missingMembers}명 더 필요합니다.",

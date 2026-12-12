@@ -290,7 +290,8 @@ internal fun OnlineRoomsHost(
         OnlineBalanceGameHost(
             uid = uid,roomId = room.id,roomName = room.name,ownerId = room.ownerId,
             members = state.members.filter { it.status == "active" },
-            onBack = { balanceVisible = false }
+            onBack = { balanceVisible = false },
+            onRecords = { balanceVisible = false; roomSection = "records" }
         )
         return
     }
@@ -299,7 +300,8 @@ internal fun OnlineRoomsHost(
         OnlineForbiddenGameHost(
             uid = uid,roomId = room.id,roomName = room.name,ownerId = room.ownerId,
             members = state.members.filter { it.status == "active" },
-            onBack = { forbiddenVisible = false }
+            onBack = { forbiddenVisible = false },
+            onRecords = { forbiddenVisible = false; roomSection = "records" }
         )
         return
     }
@@ -311,7 +313,8 @@ internal fun OnlineRoomsHost(
             roomName = room.name,
             ownerId = room.ownerId,
             members = state.members.filter { it.status == "active" },
-            onBack = { liarVisible = false }
+            onBack = { liarVisible = false },
+            onRecords = { liarVisible = false; roomSection = "records" }
         )
         return
     }
@@ -323,7 +326,8 @@ internal fun OnlineRoomsHost(
             roomName = room.name,
             ownerId = room.ownerId,
             members = state.members.filter { it.status == "active" },
-            onBack = { identityVisible = false }
+            onBack = { identityVisible = false },
+            onRecords = { identityVisible = false; roomSection = "records" }
         )
         return
     }

@@ -53,7 +53,8 @@ internal fun OnlineLiarGameHost(
     ownerId: String,
     members: List<CloudMember>,
     onBack: () -> Unit,
-    repository: OnlineGameSessionRepository? = null
+    repository: OnlineGameSessionRepository? = null,
+    onRecords: (() -> Unit)? = null
 ) {
     val repo = remember(repository) { repository ?: FirestoreOnlineGameSessionRepository() }
     val factory = remember(repo) {
@@ -80,6 +81,7 @@ internal fun OnlineLiarGameHost(
         mutableStateOf("")
     }
     val deadline = snap?.session?.deadlineEpochMillis
+        ?.takeUnless { phase == GamePhase.WAITING || phase == GamePhase.READY }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(deadline) {
         while (deadline != null) {
@@ -143,6 +145,7 @@ internal fun OnlineLiarGameHost(
                 )
                 if (phase == GamePhase.WAITING || phase == GamePhase.READY) {
                     Text("참가 " + snap.participants.size + "명 / 4~10명")
+                    Text("참가·준비 변경 없이 24시간이 지나면 대기실이 닫힙니다.", style = MaterialTheme.typography.bodySmall)
                     Text(lobbyReadinessLabel(snap.participants.size, snap.participants.count { it.ready }, 4, phase, snap.fromCache),
                         style = MaterialTheme.typography.bodySmall)
                     snap.participants.forEach { player ->
@@ -222,6 +225,9 @@ internal fun OnlineLiarGameHost(
                 }
 
                 if (participant && phase == GamePhase.VOTING) {
+                    RoundChatReview(snap.session.sessionId) {
+                        LiarMessages(state.messages,names,uid,state.canLoadOlder,state.loadingOlder,vm::loadOlder)
+                    }
                     Text(snap.publicState["prompt"] as? String ?: "투표 준비 중",
                         style = MaterialTheme.typography.titleMedium)
                     when (notice) {
@@ -287,6 +293,7 @@ internal fun OnlineLiarGameHost(
                 }
 
                 if (phase == GamePhase.REVEAL || phase == GamePhase.FINISHED) {
+                    MyRoundResult(state.personal, onRecords)
                     ContentCard {
                         Text("라이어 공개·최종 결과", style = MaterialTheme.typography.titleMedium)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -298,7 +305,7 @@ internal fun OnlineLiarGameHost(
                 if (phase == GamePhase.FINISHED) {
                     PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
                 }
-                if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다.")
+                if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
 
                 if (uid == ownerId && phase != GamePhase.REVEAL && phase != GamePhase.FINISHED &&
                     phase != GamePhase.CANCELLED) {
@@ -322,18 +329,8 @@ private fun LiarMessages(
     loadingOlder: Boolean,
     onLoadOlder: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)
-        .verticalScroll(rememberScrollState()).testTag("liar-chat-messages"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (canLoadOlder) {
-            TextButton(onClick = onLoadOlder, enabled = !loadingOlder) {
-                Text(if (loadingOlder) "이전 대화 조회 중…" else "이전 대화 보기")
-            }
-        }
-        messages.forEach { message ->
-            GameConversationMessage(message, names[message.senderUid] ?: "친구",
-                own = message.senderUid == uid)
-        }
-        if (messages.isEmpty()) Text("아직 게임 대화가 없습니다.")
+    GameChatTimeline(messages, { it.id }, "liar-chat-messages", Modifier.heightIn(max = 280.dp),
+        canLoadOlder, loadingOlder, onLoadOlder, "아직 게임 대화가 없습니다.") { message ->
+        GameConversationMessage(message, names[message.senderUid] ?: "친구", own = message.senderUid == uid)
     }
 }
