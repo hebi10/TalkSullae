@@ -57,6 +57,9 @@ test("only active members of an active room can read public session metadata",as
     const db=env.authenticatedContext(uid).firestore();
     const ref=doc(db,"rooms",roomId,"gameSessions",sessionId);
     await assertSucceeds(getDoc(ref));
+    const history=doc(db,"rooms",roomId,"gameContentHistory","liar");
+    await assertFails(getDoc(history));
+    await assertFails(setDoc(history,{keys:["spoiler"]}));
     await assertSucceeds(getDocs(query(
       collection(db,"rooms",roomId,"gameSessions"),limit(10))));
     await assertFails(getDocs(query(collection(db,"rooms",roomId,"gameSessions"),limit(11))));

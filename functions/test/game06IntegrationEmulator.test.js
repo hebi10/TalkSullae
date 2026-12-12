@@ -92,6 +92,12 @@ test("four different games finish in one persistent room without leaking state o
     assert.equal(started.phase,"playing");
     const session=await ref.get();
     assert.equal(session.get("gameId"),gameId);
+    const history=await room.ref.collection("gameContentHistory").doc(gameId).get();
+    assert.equal(history.get("keys").length,gameId==="forbidden"?4:1);
+    for(const key of history.get("keys")){
+      assert.match(key,/^[a-f0-9]{64}$/);
+      assert.ok(!JSON.stringify(session.data()).includes(key));
+    }
     assert.equal(Object.keys(session.get("participants")).length,4);
     assert.equal(session.get("publicState.publishedResult"),undefined);
 

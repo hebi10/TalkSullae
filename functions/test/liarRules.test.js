@@ -75,7 +75,11 @@ test("caught liar gets one topic guess and correct answer wins after server reve
   assert.equal(caught.phase,"voting");
   assert.equal(caught.round,2);
   assert.equal(caught.publicState.notice,"guess");
-  assert.deepEqual(caught.publicState.options,rules.TOPICS);
+  const options=caught.publicState.options;
+  assert.equal(options.length,8);
+  assert.equal(new Set(options).size,8);
+  assert.ok(options.includes("커피"));
+  assert.ok(options.every(value=>rules.TOPICS.includes(value)));
   history[2]={friend3:{topicChoice:"커피"}};
   const guess=rules.advance({session:base("voting","guess",2,rules.TOPICS),
     submissionsByRound:history,assignments:secret,

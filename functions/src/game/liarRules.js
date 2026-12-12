@@ -1,9 +1,15 @@
 "use strict";
 
+const {contentKey,freshPool,guessOptions}=require("./contentRotation");
 const {randomInt}=require("node:crypto");
 const {HttpsError}=require("firebase-functions/v2/https");
 
-const TOPICS=Object.freeze(["여행","영화","치킨","커피","바다","축구","도서관","놀이공원"]);
+const TOPICS=Object.freeze([
+  "여행","영화","치킨","커피","바다","축구","도서관","놀이공원",
+  "우산","자전거","피자","기차","수영장","미술관","눈사람","노래방",
+  "동물원","카메라","보드게임","캠핑","야구장","김밥","엘리베이터","마트",
+  "생일","라면","공항","붕어빵","무인도","마라톤","학교","꽃다발"
+]);
 const CHAT_MS=180000;
 const VOTE_MS=60000;
 const REVOTE_MS=45000;
@@ -13,21 +19,23 @@ const fail=message=>{throw new HttpsError("invalid-argument",message);};
 const idsOf=session=>Object.keys(session.participants||{});
 const has=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
 
-function prepare({participants},random=randomInt){
+function prepare({recent=[],participants},random=randomInt){
   if(!Array.isArray(participants)||participants.length<4||participants.length>10||
      new Set(participants).size!==participants.length){
     throw new HttpsError("failed-precondition","라이어 게임은 4~10명의 고유 참가자가 필요합니다.");
   }
   const liarIndex=random(participants.length);
-  const topicIndex=random(TOPICS.length);
+  const pool=freshPool(TOPICS,recent);
+  const topicIndex=random(pool.length);
   if(!Number.isInteger(liarIndex)||liarIndex<0||liarIndex>=participants.length||
-     !Number.isInteger(topicIndex)||topicIndex<0||topicIndex>=TOPICS.length){
+     !Number.isInteger(topicIndex)||topicIndex<0||topicIndex>=pool.length){
     throw new Error("Invalid server random index");
   }
-  const topic=TOPICS[topicIndex];
+  const topic=pool[topicIndex];
   const privateByUid=Object.fromEntries(participants.map((uid,index)=>
     [uid,index===liarIndex?{role:"liar"}:{role:"citizen",topic}]));
   return {
+    contentKeys:[contentKey(topic)],
     phase:"playing",durationMs:CHAT_MS,
     publicState:{prompt:"주제 단어를 직접 말하지 않고 서로 힌트를 나눠 주세요."},
     privateByUid
@@ -133,7 +141,7 @@ function advance({session,submissionsByRound={},assignments={},memberNames={}}){
         notice:"vote",options:ids}};
   }
   if(session.phase==="voting"){
-    const {liarUid}=inspectAssignments(session,assignments);
+    const {liarUid,topic}=inspectAssignments(session,assignments);
     if(pub.notice==="guess"){
       const outcome=result(session,submissionsByRound,assignments,memberNames);
       return {phase:"reveal",durationMs:REVEAL_MS,scoresByUid:outcome.scoresByUid,
@@ -152,7 +160,7 @@ function advance({session,submissionsByRound={},assignments={},memberNames={}}){
     if(votes.leaders.length===1 && votes.leaders[0]===liarUid){
       return {phase:"voting",round:session.round+1,durationMs:GUESS_MS,
         publicState:{prompt:"라이어에게 마지막 주제 추리 기회가 주어졌습니다.",
-          notice:"guess",options:TOPICS.slice()}};
+          notice:"guess",options:guessOptions(TOPICS,topic)}};
     }
     const outcome=result(session,submissionsByRound,assignments,memberNames);
     return {phase:"reveal",durationMs:REVEAL_MS,scoresByUid:outcome.scoresByUid,
