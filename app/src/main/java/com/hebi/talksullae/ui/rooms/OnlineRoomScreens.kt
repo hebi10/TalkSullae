@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -66,6 +67,7 @@ import com.hebi.talksullae.ui.entry.InviteLinkCodec
 import com.hebi.talksullae.firebase.CloudRoomsRepository
 import com.hebi.talksullae.firebase.RoomNotificationTarget
 import com.hebi.talksullae.firebase.OnlineRoomsRepository
+import com.hebi.talksullae.firebase.OnlineRoomsState
 import com.hebi.talksullae.firebase.OnlineRoomsViewModel
 import com.hebi.talksullae.firebase.RoomChatRepository
 import com.hebi.talksullae.design.ProfileAvatar
@@ -119,6 +121,7 @@ internal fun OnlineRoomsHost(
     var description by rememberSaveable { mutableStateOf("") }
     var approval by rememberSaveable { mutableStateOf(true) }
     var joinCode by remember { mutableStateOf("") }
+    var joinCodeFocused by remember { mutableStateOf(false) }
     // Each external delivery is a separate attempt, even if the code repeats.
     // Do not automatically loop-retry the same failed request.
     var lastAttemptedDelivery by remember(uid) { mutableStateOf<Pair<String, Long>?>(null) }
@@ -223,15 +226,15 @@ internal fun OnlineRoomsHost(
         }
     }
 
-    val canShowUpdate = {
-        val current = vm.state.value
+    fun canShowUpdate(current: OnlineRoomsState): Boolean =
         allowUpdate() && !current.loading && !current.working && current.error == null &&
             current.selectedId == null && current.pendingJoinCode == null && notificationDestination == null &&
-            !createVisible && joinCode.isBlank() && confirmation == null && confirmInviteRoomId == null &&
+            !createVisible && !joinCodeFocused && joinCode.isBlank() && confirmation == null && confirmInviteRoomId == null &&
             revokeInvite == null && editRoomId == null && iconRoomId == null && archiveRoomId == null &&
             !chatVisible && !identityVisible && !liarVisible && !forbiddenVisible && !balanceVisible && !recordsVisible
-    }
-    PlayUpdateNotice(canShowUpdate, installNotice = false)
+    val canPresentUpdate = canShowUpdate(state)
+    val canInterruptUpdate = { canShowUpdate(vm.state.value) }
+    if (canPresentUpdate) PlayUpdateNotice(canInterruptUpdate, installNotice = false)
     BackHandler(enabled = state.selectedId != null) {
         when {
             identityVisible -> identityVisible = false
@@ -359,7 +362,7 @@ internal fun OnlineRoomsHost(
             .testTag("online-rooms-host"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        PlayUpdateNotice(canShowUpdate, installNotice = true)
+        if (canPresentUpdate) PlayUpdateNotice(canInterruptUpdate, installNotice = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (state.selectedId == null) {
@@ -549,7 +552,9 @@ internal fun OnlineRoomsHost(
                     OutlinedTextField(
                         value = joinCode,
                         onValueChange = { joinCode = it },
-                        modifier = modifier.testTag("online-join-code"),
+                        modifier = modifier
+                            .onFocusChanged { joinCodeFocused = it.isFocused }
+                            .testTag("online-join-code"),
                         label = { Text("초대 링크 또는 코드") },
                         minLines = 1,
                         maxLines = 4,
