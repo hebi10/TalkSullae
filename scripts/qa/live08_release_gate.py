@@ -6,8 +6,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-INTERNAL_PUBLISHED_VERSION_CODE = 8
-CANDIDATE_VERSION_NAME = "0.6.2"
+INTERNAL_PUBLISHED_VERSION_CODE = 9
+CANDIDATE_VERSION_NAME = "0.6.3"
 FUNCTIONS = (
     "saveMyProfile", "previewInvitation", "getMyCareer", "registerPushToken",
     "getModerationInbox", "setModerationStatus", "notifyRoomMessage",

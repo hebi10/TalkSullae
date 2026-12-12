@@ -8,7 +8,7 @@ import re
 import sys
 from pathlib import Path
 
-from play_closed import PACKAGE, PlayClient, PlaySafetyError, release_code
+from play_closed import PACKAGE, PlayClient, PlaySafetyError, release_code, track_name as closed_track_name
 
 TRACK = "qa"
 INTERNAL_TRACK_IDS = frozenset({TRACK, "internal"})
@@ -35,6 +35,14 @@ def check_preflight(client, track, requested_code=None, require_existing_qa=Fals
     try:
         tracks = client.list_tracks(edit)
         current_max = max(client.list_codes(edit, tracks), default=0)
+        # Reuse this exact read-only track listing for 2-F without exporting track names.
+        closed_hashes = set()
+        for item in tracks:
+            try:
+                name = closed_track_name(item.get("track"))
+            except PlaySafetyError:
+                continue
+            closed_hashes.add(hashlib.sha256(name.encode()).hexdigest())
         selected = existing_track(tracks, track)
         internal_exists = selected is not None
         if require_existing_qa and not internal_exists:
@@ -46,6 +54,7 @@ def check_preflight(client, track, requested_code=None, require_existing_qa=Fals
             raise PlaySafetyError("Source versionCode must exceed every uploaded or published Play versionCode")
         return {
             "package": PACKAGE, "track": selected or track,
+            "closed_track_hashes": sorted(closed_hashes),
             "visible_internal_track_ids": sorted(INTERNAL_TRACK_IDS.intersection(t.get("track") for t in tracks)),
             "internal_track_exists": internal_exists,
             "ready_for_deploy": internal_exists,
