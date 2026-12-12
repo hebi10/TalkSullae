@@ -15,8 +15,8 @@ android {
             providers.gradleProperty("talksullaeVerifiedInviteLinks").orElse("false").get().toBooleanStrict().toString())
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.6.2"
+        versionCode = 10
+        versionName = "0.6.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
