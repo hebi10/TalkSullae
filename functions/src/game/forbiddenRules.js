@@ -35,7 +35,7 @@ function prepare({recent=[],participants},random=randomInt){
   return {
     contentKeys:assigned.map(contentKey),
     phase:"playing",durationMs:CHAT_MS,
-    publicState:{prompt:"자신의 금지어는 모릅니다. 다른 친구에게 말을 유도해 보세요.",
+    publicState:{prompt:"내 금지어는 보이지 않습니다. 상대가 금지어를 말하도록 유도해 보세요.",
       eliminatedUids:[]},
     privateByUid
   };

@@ -29,6 +29,10 @@ test("server chooses unique forbidden words for 3-10 players, no public assignme
   assert.throws(()=>rules.prepare({participants:["a","b"]}));
   assert.throws(()=>rules.prepare({participants:Array(11).fill("a")}));
 });
+test("public instructions contain none of the possible forbidden words",()=>{
+  const {publicState}=rules.prepare({participants:ids},n=>n-1);
+  assert.deepEqual(rules.WORDS.filter(word=>rules.isForbidden(publicState.prompt,word)),[]);
+});
 test("each player sees other players' words but never their own",()=>{
   for(const player of ids){
     const result=rules.projectForPlayer({
