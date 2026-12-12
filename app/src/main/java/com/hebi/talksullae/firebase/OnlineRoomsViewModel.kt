@@ -23,10 +23,14 @@ data class OnlineRoomsState(
     val invite: Invitation? = null,
     val joinPreview: InvitationPreview? = null,
     val pendingJoinCode: String? = null,
+    val joinOutcome: JoinResult? = null,
     val createdRoomId: String? = null,
     val info: String? = null,
     val error: String? = null
-)
+) {
+    val joinOutcomeEntry: CloudRoomIndex?
+        get() = if (loading || error != null) null else entries.firstOrNull { it.id == joinOutcome?.roomId }
+}
 
 internal class OnlineRoomsViewModel(
     private val repository: OnlineRoomsRepository,
@@ -83,11 +87,11 @@ internal class OnlineRoomsViewModel(
         listListener = null
         closeRoomListeners()
         val old = stateMutable.value
-        stateMutable.value = if (preserveInvite && old.pendingJoinCode != null) {
+        stateMutable.value = if (preserveInvite) {
             OnlineRoomsState(
                 joinPreview = old.joinPreview,
                 pendingJoinCode = old.pendingJoinCode,
-                loading = true
+                joinOutcome = old.joinOutcome
             )
         } else {
             OnlineRoomsState()
@@ -97,7 +101,9 @@ internal class OnlineRoomsViewModel(
     fun openRoom(roomId: String) {
         closeRoomListeners()
         stateMutable.update { it.copy(
-            selectedId = roomId, selectedRoom = null, members = emptyList(), invite = null, error = null
+            selectedId = roomId, selectedRoom = null, members = emptyList(), invite = null,
+            joinOutcome = it.joinOutcome?.takeUnless { outcome -> outcome.roomId == roomId },
+            error = null
         ) }
         val entry = stateMutable.value.entries.firstOrNull { it.id == roomId }
         if (entry?.status != "active") return
@@ -139,6 +145,15 @@ internal class OnlineRoomsViewModel(
 
     fun clearNotice() = stateMutable.update { it.copy(info = null, error = null) }
     fun clearCreatedRoom() = stateMutable.update { it.copy(createdRoomId = null) }
+
+    fun dismissJoinOutcome() = stateMutable.update { it.copy(joinOutcome = null) }
+
+    fun openJoinedRoom() {
+        val current = stateMutable.value
+        if (current.selectedId != null || current.working) return
+        val entry = current.joinOutcomeEntry ?: return
+        if (entry.status == "active") openRoom(entry.id)
+    }
     fun dismissJoinPreview() = stateMutable.update {
         it.copy(joinPreview = null, pendingJoinCode = null)
     }
@@ -229,7 +244,7 @@ internal class OnlineRoomsViewModel(
             stateMutable.update { it.copy(error = "초대 코드 또는 링크 형식이 올바르지 않습니다.") }
             return true
         }
-        stateMutable.update { it.copy(joinPreview = null, pendingJoinCode = null) }
+        stateMutable.update { it.copy(joinPreview = null, pendingJoinCode = null, joinOutcome = null) }
         action("") {
             val result = repository.previewInvitation(code)
             stateMutable.update {
@@ -248,14 +263,7 @@ internal class OnlineRoomsViewModel(
         action("") {
             val result = repository.requestJoin(code)
             stateMutable.update {
-                it.copy(
-                    joinPreview = null, pendingJoinCode = null,
-                    info = if (result.status == "pending") {
-                        "가입 요청이 접수됐습니다. 방장의 승인을 기다립니다."
-                    } else {
-                        "가입이 완료됐습니다."
-                    }
-                )
+                it.copy(joinPreview = null, pendingJoinCode = null, joinOutcome = result)
             }
         }
     }

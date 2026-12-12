@@ -255,6 +255,14 @@ internal fun OnlineRoomsHost(
                             onResume = resumeGame
                         )
                     }
+                    if (isOwner && room.memberCount == 1) {
+                        PrimaryAction(
+                            "친구 초대",
+                            onClick = { roomSection = "members" },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                                .testTag("live-room-first-invite")
+                        )
+                    }
                     Box(modifier = Modifier.weight(1f)) {
                         OnlineRoomChatHost(
                             uid = uid, roomId = room.id, roomName = room.name,
@@ -377,6 +385,28 @@ internal fun OnlineRoomsHost(
             }
         }
         if (state.selectedId == null) {
+            state.joinOutcome?.let { outcome ->
+                val status = state.joinOutcomeEntry?.status
+                ContentCard {
+                    Text(when {
+                        status != null && status != "active" && status != "pending" -> membershipDetail(status)
+                        outcome.status == "pending" && status == "active" -> "방장이 가입을 승인했습니다."
+                        outcome.status == "pending" -> "가입 요청이 접수됐습니다. 방장의 승인을 기다립니다."
+                        else -> "가입이 완료됐습니다."
+                    })
+                    if (status == "active") {
+                        PrimaryAction(
+                            "방에 들어가기",
+                            onClick = vm::openJoinedRoom,
+                            modifier = Modifier.fillMaxWidth().testTag("live-invite-enter-room"),
+                            enabled = !state.working
+                        )
+                    } else if (outcome.status == "active" && (status == null || status == "pending") && state.error == null) {
+                        Text("방 목록과 동기화하는 중입니다.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = vm::dismissJoinOutcome) { Text("확인") }
+                }
+            }
             if (entryMode != "records") {
                 if (createVisible) {
                     SectionTitle("새 방 만들기")
@@ -496,7 +526,7 @@ internal fun OnlineRoomsHost(
                 PreviewNotice("방 생성은 완료됐습니다. 방 목록과 동기화하는 중입니다.")
             }
             HorizontalDivider()
-            SectionTitle("초대 코드로 가입")
+            SectionTitle("초대 링크 또는 코드로 가입")
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val stacked = maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f
                 val input: @Composable (Modifier) -> Unit = { modifier ->
@@ -504,7 +534,7 @@ internal fun OnlineRoomsHost(
                         value = joinCode,
                         onValueChange = { joinCode = it },
                         modifier = modifier.testTag("online-join-code"),
-                        label = { Text("방 ID.초대 코드") },
+                        label = { Text("초대 링크 또는 코드") },
                         minLines = 1,
                         maxLines = 4,
                         shape = RoundedCornerShape(8.dp)
@@ -528,7 +558,7 @@ internal fun OnlineRoomsHost(
                     }
                 }
             }
-            Text("방장이 전달한 코드 전체를 붙여넣어 주세요.",
+            Text("방장이 전달한 링크 또는 코드를 그대로 붙여넣어 주세요.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -621,7 +651,13 @@ internal fun OnlineRoomsHost(
                                         type = "text/plain"
                                         putExtra(
                                             Intent.EXTRA_TEXT,
-                                            "${room.name} 톡술래 초대\n$link\n\n초대 코드: ${invite.code}\n앱 설치 후 링크를 다시 열거나 초대 코드를 입력해 주세요."
+                                            "${room.name} 톡술래 초대\n$link\n\n" +
+                                                "앱이 없다면 Google Play에서 톡술래를 설치해 주세요.\n" +
+                                                "https://play.google.com/store/apps/details?id=com.hebi.talksullae\n" +
+                                                "비공개 테스트 초대를 받은 경우에는 등록된 계정으로 참여해 주세요.\n" +
+                                                "https://play.google.com/apps/testing/com.hebi.talksullae\n\n" +
+                                                "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요.\n" +
+                                                "초대 코드: ${invite.code}"
                                         )
                                     }
                                     context.startActivity(Intent.createChooser(send, "친구에게 초대 공유"))

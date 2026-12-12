@@ -3,7 +3,7 @@
 ## 소스 구현
 - 예상 호스트: 기존 Firebase 프로젝트 talksullae의 talksullae.web.app (Hosting 사이트 소유 및 현재 제공 상태는 미확인).
 - Android App Links 필터와 정확한 호스트/경로/fragment 검증, 기존 custom scheme 지원. 토큰은 URL query 대신 fragment로 전달해 웹 요청 및 Referrer에 노출하지 않는다.
-- 설치 안내 웹페이지: 유효한 코드만 표시, 복사, 기존 앱 열기, Play 설치, 설치 후 수동 코드 입력 안내. 자동 설치 후 복구를 보장하지 않는다.
+- 설치 안내 웹페이지: 유효한 코드만 표시, 복사, 기존 앱 열기, Play 설치 및 비공개 테스트 참여 링크를 새 탭에서 열기, 기존 초대 페이지 복귀 및 수동 코드 입력 안내. 자동 설치 후 복구를 보장하지 않는다.
 - 기본 공유 링크는 기존 custom scheme. 실제 HTTPS 공유는 검증 완료 전 비활성(`talksullaeVerifiedInviteLinks=false`).
 
 ## 운영 활성화 조건 (미수행)

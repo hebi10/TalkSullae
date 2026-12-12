@@ -33,6 +33,13 @@ class InviteHostingTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 host.prepare(dest, ["cd" * 32])
 
+    def test_install_actions_preserve_the_invite_page(self):
+        page = (ROOT / "hosting/invite/public/talksullae/invite.html").read_text(encoding="utf-8")
+        self.assertIn('id="install"', page)
+        self.assertIn('href="https://play.google.com/store/apps/details?id=com.hebi.talksullae"', page)
+        self.assertIn('href="https://play.google.com/apps/testing/com.hebi.talksullae"', page)
+        self.assertEqual(page.count('target="_blank" rel="noopener noreferrer"'), 2)
+
     def test_hosting_is_separate_and_secret_never_in_http_query(self):
         firebase = json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))
         self.assertNotIn("hosting", firebase)

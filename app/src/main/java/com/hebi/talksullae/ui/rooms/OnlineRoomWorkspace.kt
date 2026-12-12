@@ -41,15 +41,25 @@ import com.hebi.talksullae.design.ProfileAvatar
 import com.hebi.talksullae.firebase.CloudRoom
 
 internal data class OnlineGameInfo(
-    val id: String, val name: String, val players: String, val duration: String, val rules: String
-)
+    val id: String,
+    val name: String,
+    val minimumPlayers: Int,
+    val maximumPlayers: Int,
+    val duration: String,
+    val rules: String
+) {
+    val players: String get() = "${minimumPlayers}~${maximumPlayers}명"
+}
 
 internal val onlineGameCatalog = listOf(
-    OnlineGameInfo("identity","너 누구야?","4~10명","약 5분","익명으로 대화하고 친구의 정체를 추리하세요."),
-    OnlineGameInfo("liar","라이어 채팅","4~10명","약 4~6분","주제를 모르는 라이어를 대화와 투표로 찾아내세요."),
-    OnlineGameInfo("forbidden","금지어 채팅","3~10명","약 3분","친구의 금지어를 유도하고 끝까지 살아남으세요."),
-    OnlineGameInfo("balance","밸런스 예측","2~10명","실시간 약 3분 · 비동기 단계별 최대 24시간","선택지를 고르고 친구의 선택을 예측하세요.")
+    OnlineGameInfo("identity","너 누구야?",4,10,"약 5분","익명으로 대화하고 친구의 정체를 추리하세요."),
+    OnlineGameInfo("liar","라이어 채팅",4,10,"약 4~6분","주제를 모르는 라이어를 대화와 투표로 찾아내세요."),
+    OnlineGameInfo("forbidden","금지어 채팅",3,10,"약 3분","친구의 금지어를 유도하고 끝까지 살아남으세요."),
+    OnlineGameInfo("balance","밸런스 예측",2,10,"실시간 약 3분 · 비동기 단계별 최대 24시간","선택지를 고르고 친구의 선택을 예측하세요.")
 )
+
+internal fun gamesForRoom(memberCount: Int): List<OnlineGameInfo> =
+    onlineGameCatalog.sortedBy { it.minimumPlayers > memberCount }
 
 internal fun roomInitial(name: String): String = name.trim().take(1).ifEmpty { "방" }
 
@@ -122,10 +132,10 @@ internal fun OnlineGameCatalog(room: CloudRoom, onResume:(String)->Unit, onOpen:
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("live-game-list"), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("게임 선택", style=MaterialTheme.typography.titleLarge)
-        Text("함께 플레이할 게임을 선택하세요.", style=MaterialTheme.typography.bodySmall,
+        Text("방 멤버 ${room.memberCount}명 · 인원 조건이 맞는 게임부터 표시합니다.", style=MaterialTheme.typography.bodySmall,
             color=MaterialTheme.colorScheme.onSurfaceVariant)
         room.activeGameSessionId?.let { ActiveRoomGameBanner(room.id,it,onResume) }
-        onlineGameCatalog.forEach { game ->
+        gamesForRoom(room.memberCount).forEach { game ->
             ContentCard(Modifier.testTag("live-game-card-${game.id}")) {
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp), verticalAlignment=Alignment.Top) {
                     Icon(when(game.id) {
@@ -138,6 +148,12 @@ internal fun OnlineGameCatalog(room: CloudRoom, onResume:(String)->Unit, onOpen:
                         Text(game.name,style=MaterialTheme.typography.titleMedium)
                         Text(game.rules,style=MaterialTheme.typography.bodyMedium)
                     }
+                }
+                val missingMembers = game.minimumPlayers - room.memberCount
+                if (missingMembers > 0) {
+                    Text("시작하려면 방 멤버가 ${missingMembers}명 더 필요합니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("${game.players} · ${game.duration}",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,
