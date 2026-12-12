@@ -239,3 +239,39 @@ test("six players can join, ready and submit concurrently without allowing out-o
     assert.equal((await room.ref.collection("playerStats").doc(uid).get()).get("totalGames"),1);
   }
 });
+
+test("leaving a four-player lobby frees the room for a smaller game",async()=>{
+  const room=await makeRoom(),{roomId,owner,participants}=room;
+  const {sessionId}=await create(room,"identity");
+  const ref=room.ref.collection("gameSessions").doc(sessionId);
+  const act=(id,rev,kind,payload)=>action(roomId,sessionId,"identity",id,rev,kind,payload);
+  for(const [i,id] of participants.slice(1).entries())await act(id,i,"join");
+  for(const [i,id] of participants.entries())await act(id,3+i,"set_ready",{ready:true});
+  await rooms.leaveRoom(db,{...auth(participants[3]),data:{roomId}});
+  const doc=await ref.get();
+  assert.equal(doc.get("phase"),"cancelled");
+  assert.equal(Object.keys(doc.get("participants")).length,3);
+  assert.equal((await room.ref.get()).get("activeGameSessionId"),null);
+  assert.equal((await create(room,"balance")).phase,"waiting");
+});
+
+test("a kick keeps a playable lobby, invalidates old intent and a day of inactivity releases it",async()=>{
+  const room=await makeRoom(5),{roomId,owner,participants}=room;
+  const {sessionId}=await create(room,"identity");
+  const ref=room.ref.collection("gameSessions").doc(sessionId);
+  const act=(id,rev,kind,payload)=>action(roomId,sessionId,"identity",id,rev,kind,payload);
+  for(const [i,id] of participants.slice(1).entries())await act(id,i,"join");
+  for(const [i,id] of participants.slice(0,4).entries())await act(id,4+i,"set_ready",{ready:true});
+  await rooms.changeMember(db,{...auth(owner),data:{roomId,targetUid:participants[4],action:"remove"}});
+  const doc=await ref.get();
+  assert.equal(doc.get("phase"),"ready");
+  assert.equal(Object.keys(doc.get("participants")).length,4);
+  await assert.rejects(act(owner,8,"start"),err=>err.code==="aborted");
+  const end=doc.get("phaseEndsAt").toMillis();
+  await games.expireDueGameSessions(db,productionRules,()=>end-1);
+  assert.equal((await ref.get()).get("phase"),"ready");
+  await games.expireDueGameSessions(db,productionRules,()=>end+1);
+  assert.equal((await ref.get()).get("phase"),"cancelled");
+  assert.equal((await room.ref.get()).get("activeGameSessionId"),null);
+  assert.equal((await ref.collection("results").get()).size,0);
+});

@@ -4,6 +4,7 @@ const {HttpsError} = require("firebase-functions/v2/https");
 const {getGameDescriptor, GAME_PHASES, GAME_MODES} = require("./contracts");
 
 const SCHEMA_VERSION = 1;
+const LOBBY_IDLE_MS = 24*60*60*1000;
 const LOBBY_PHASES = new Set(["waiting", "ready"]);
 const TERMINAL_PHASES = new Set(["finished", "cancelled"]);
 const ALLOWED_TRANSITIONS = Object.freeze({
@@ -189,7 +190,7 @@ function publicSnapshot(doc){
 }
 
 module.exports={
-  SCHEMA_VERSION, LOBBY_PHASES, TERMINAL_PHASES, ALLOWED_TRANSITIONS,
+  SCHEMA_VERSION, LOBBY_PHASES, LOBBY_IDLE_MS, TERMINAL_PHASES, ALLOWED_TRANSITIONS,
   assertTransition, requireParticipant, participantIds, lobbySnapshot,
   changeLobby, assertReadyToStart, validateTimer, validatePublicState,validatePhasePublicState,
   makeRuleRegistry,productionRules,publicSnapshot
