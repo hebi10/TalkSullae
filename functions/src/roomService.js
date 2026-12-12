@@ -8,6 +8,9 @@ const {
 const {memberDisplayName,profileAvatar} = require("./userProfile");
 const {joinReadBaseline,removeSender}=require("./chatUnread");
 
+const {LOBBY_PHASES,LOBBY_IDLE_MS,lobbySnapshot}=require("./game/engine");
+const {getGameDescriptor}=require("./game/contracts");
+
 const ROOM_ICONS=new Set(["부엉이","토끼","고양이","강아지","곰","여우","판다","펭귄"]);
 const now = () => FieldValue.serverTimestamp();
 const hashToken = value => createHash("sha256").update(value).digest("hex");
@@ -202,6 +205,32 @@ async function requestJoin(db, request) {
   });
 }
 
+// Reconcile only a pre-game lobby. Running games must retain the original
+// participant set for private roles, voting and settlement.
+async function removeLobbyMember(tx,room,uid){
+  const id=room.get("activeGameSessionId");
+  if(!id)return;
+  const ref=room.ref.collection("gameSessions").doc(id);
+  const snap=await tx.get(ref);
+  if(!snap.exists || !LOBBY_PHASES.has(snap.get("phase")))return;
+  const session=snap.data();
+  const participants={...session.participants};
+  const joined=Object.hasOwn(participants,uid);
+  delete participants[uid];
+  const game=getGameDescriptor(session.gameId,session.rulesVersion);
+  const close=Object.keys(participants).length===0 ||
+    (room.get("memberCount")-1<game.minPlayers && room.get("memberCount")>=game.minPlayers);
+  if(!joined && !close)return;
+  const revision=session.revision+1;
+  const phase=close?"cancelled":lobbySnapshot({...session,participants}).phase;
+  tx.update(ref,{
+    participants,phase,revision,joinFloor:revision,rosterRevision:revision,
+    readyRevisions:{},updatedAt:now(),
+    phaseEndsAt:close?null:Timestamp.fromMillis(Date.now()+LOBBY_IDLE_MS)
+  });
+  if(close)tx.update(room.ref,{activeGameSessionId:null});
+}
+
 async function changeMember(db, request) {
   const uid = authUid(request);
   const roomId = roomIdValue(request.data?.roomId);
@@ -257,6 +286,7 @@ async function changeMember(db, request) {
       tx.update(roomRef,{ownerId:targetUid});
       return {status:"owner-transferred"};
     }
+    await removeLobbyMember(tx,room,targetUid);
     tx.update(memberRef,{status:"removed",updatedAt:now()});
     tx.set(indexRef,{status:"removed",roomName:room.data().name,updatedAt:now()});
     tx.update(roomRef,{memberCount:FieldValue.increment(-1),...removeSender(room.data(),targetUid)});
@@ -287,6 +317,7 @@ async function leaveRoom(db, request) {
     if (isOwner && room.data().pendingCount>0) {
       throw new HttpsError("failed-precondition","가입 대기 요청을 먼저 처리한 후 방을 정리해 주세요.");
     }
+    if(active)await removeLobbyMember(tx,room,uid);
     tx.update(memberRef,{status:"left",updatedAt:now()});
     tx.set(indexRef,{status:"left",roomName:room.data().name,updatedAt:now()});
     if (isOwner) {

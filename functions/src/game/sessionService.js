@@ -8,7 +8,7 @@ const {
   CATALOG_SCHEMA_VERSION,getGameDescriptor,validateActionEnvelope,GameContractError
 } = require("./contracts");
 const {
-  SCHEMA_VERSION,TERMINAL_PHASES,LOBBY_PHASES,participantIds,
+  SCHEMA_VERSION,TERMINAL_PHASES,LOBBY_PHASES,LOBBY_IDLE_MS,participantIds,
   requireParticipant,changeLobby,assertReadyToStart,assertTransition,
   validateTimer,validatePublicState,validatePhasePublicState,productionRules,publicSnapshot
 } = require("./engine");
@@ -162,7 +162,14 @@ async function createGameSession(db,request){
     const active=room.get("activeGameSessionId");
     if(typeof active==="string"&&active.length>0){
       const other=await tx.get(roomRef.collection("gameSessions").doc(active));
-      if(!other.exists || !TERMINAL_PHASES.has(other.get("phase"))){
+      // Old waiting sessions did not have phaseEndsAt. A host opening a new
+      // game after the idle period can also reclaim those rooms.
+      if(other.exists && LOBBY_PHASES.has(other.get("phase")) &&
+         (other.get("phaseEndsAt")?.toMillis() ??
+           (other.get("updatedAt")?.toMillis()+LOBBY_IDLE_MS))<=Date.now()){
+        tx.update(other.ref,{phase:"cancelled",phaseEndsAt:null,revision:other.get("revision")+1,
+          updatedAt:FieldValue.serverTimestamp()});
+      }else if(!other.exists || !TERMINAL_PHASES.has(other.get("phase"))){
         throw new HttpsError("failed-precondition","이 방에서 이미 진행 중인 게임이 있습니다.");
       }
     }
@@ -171,7 +178,7 @@ async function createGameSession(db,request){
       roomId,sessionId,gameId:game.id,rulesVersion:game.rulesVersion,mode,
       createdBy:uid,createRequestId:requestId,
       phase:"waiting",revision:0,round:1,
-      phaseEndsAt:null,startedAt:null,settlementId:null,
+      phaseEndsAt:Timestamp.fromMillis(Date.now()+LOBBY_IDLE_MS),startedAt:null,settlementId:null,
       participants:{[uid]:{ready:false}},submissionCount:0,
       publicState:{},createdAt:FieldValue.serverTimestamp(),
       updatedAt:FieldValue.serverTimestamp()
@@ -225,12 +232,12 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
       }
       return {...receipt.get("result"),deduplicated:true};
     }
-    if(!acceptsRevision(session,uid,env)){
-      throw new HttpsError("aborted","게임 상태가 변경됐습니다. 최신 상태를 다시 불러오세요.");
-    }
     const kind=env.payload.kind;
     if(TERMINAL_PHASES.has(session.phase)){
       throw new HttpsError("failed-precondition","이미 종료된 게임입니다.");
+    }
+    if(!acceptsRevision(session,uid,env)){
+      throw new HttpsError("aborted","게임 상태가 변경됐습니다. 최신 상태를 다시 불러오세요.");
     }
     if(room.get("activeGameSessionId")!==env.sessionId){
       throw new HttpsError("failed-precondition","현재 활성 게임 세션이 아닙니다.");
@@ -250,7 +257,8 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
       if(!update.changed)unchanged=true;
       else{
         phase=update.phase;
-        changes={participants:update.participants,phase};
+        changes={participants:update.participants,phase,
+          phaseEndsAt:Timestamp.fromMillis(timestamp+LOBBY_IDLE_MS)};
         if(kind==="join")changes.rosterRevision=nextRevision;
         else changes.readyRevisions={...session.readyRevisions,[uid]:nextRevision};
       }
@@ -599,7 +607,7 @@ async function cancelRevokedDueSession(db,roomRef,sessionRef,nowMillis){
     }
     const currentActiveRoom=room.exists && room.get("status")==="active" &&
       room.get("activeGameSessionId")===sessionRef.id;
-    if(currentActiveRoom){
+    if(currentActiveRoom && !LOBBY_PHASES.has(doc.get("phase"))){
       const ids=participantIds(doc.data());
       const members=await Promise.all(ids.map(uid=>
         tx.get(roomRef.collection("members").doc(uid))));
@@ -644,7 +652,7 @@ async function expireDueGameSessions(db,rules=productionRules,now=Date.now){
     const roomRef=db.collection("rooms").doc(path[1]);
     const ids=participantIds(session);
     const room=await roomRef.get();
-    if(!room.exists || room.get("status")!=="active" ||
+    if(LOBBY_PHASES.has(session.phase) || !room.exists || room.get("status")!=="active" ||
        room.get("activeGameSessionId")!==path[3] || !ids.length){
       const outcome=await cancelRevokedDueSession(db,roomRef,document.ref,timestamp);
       counts[["cancelled","advanced"].includes(outcome.status)?outcome.status:"skipped"]++;
