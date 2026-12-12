@@ -179,7 +179,7 @@ class OnlineInviteFlowTest {
                 )
             }
         }
-        compose.onNodeWithTag("live-invite-confirm").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("live-invite-confirm").assertIsDisplayed().performClick()
         compose.onNodeWithText("방 목록과 동기화하는 중입니다.").assertExists()
         compose.onNodeWithTag("live-invite-enter-room").assertDoesNotExist()
         compose.runOnIdle { repo.updateMembership("active") }
