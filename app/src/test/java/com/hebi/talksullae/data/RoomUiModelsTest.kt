@@ -25,14 +25,6 @@ class RoomUiModelsTest {
     }
 
     @Test
-    fun ownerIsDistinguishedFromRegularMember() {
-        assertEquals(DemoRoomMembers.MY_ID, DemoRoomMembers.initialOwner("friday"))
-        assertEquals("minji", DemoRoomMembers.initialOwner("friends"))
-        assertEquals(6, DemoRoomMembers.initialMembers("friday").size)
-        assertEquals(1, DemoRoomMembers.initialMembers("local-1").size)
-    }
-
-    @Test
     fun invitationStatesHaveDistinctMessages() {
         val messages = JoinPreviewState.entries.map { joinStateMessage(it).first }
         assertEquals(6, messages.size)

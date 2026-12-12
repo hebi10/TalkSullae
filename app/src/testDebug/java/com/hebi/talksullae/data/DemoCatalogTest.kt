@@ -27,4 +27,12 @@ class DemoCatalogTest {
         assertEquals((1..DemoCatalog.ranking.size).toList(), DemoCatalog.ranking.map { it.place })
         assertEquals(DemoCatalog.ranking.map { it.points }.sortedDescending(), DemoCatalog.ranking.map { it.points })
     }
+
+    @Test
+    fun ownerIsDistinguishedFromRegularMember() {
+        assertEquals(DemoRoomMembers.MY_ID, DemoRoomMembers.initialOwner("friday"))
+        assertEquals("minji", DemoRoomMembers.initialOwner("friends"))
+        assertEquals(6, DemoRoomMembers.initialMembers("friday").size)
+        assertEquals(1, DemoRoomMembers.initialMembers("local-1").size)
+    }
 }

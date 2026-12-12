@@ -29,32 +29,6 @@ object RoomInputRules {
 
 data class MemberPreview(val id: String, val name: String)
 
-object DemoRoomMembers {
-    const val MY_ID = "me"
-
-    fun initialMembers(roomId: String): List<MemberPreview> = when (roomId) {
-        "friday" -> listOf(
-            MemberPreview("me", "나"),
-            MemberPreview("minji", "민지"),
-            MemberPreview("jihun", "지훈"),
-            MemberPreview("subin", "수빈"),
-            MemberPreview("doyun", "도윤"),
-            MemberPreview("hyunwoo", "현우")
-        )
-        "friends" -> listOf(
-            MemberPreview("me", "나"),
-            MemberPreview("minji", "민지"),
-            MemberPreview("jihun", "지훈"),
-            MemberPreview("subin", "수빈"),
-            MemberPreview("doyun", "도윤")
-        )
-        else -> listOf(MemberPreview(MY_ID, "나"))
-    }
-
-    fun initialOwner(roomId: String): String =
-        if (roomId == "friends") "minji" else MY_ID
-}
-
 enum class RoomPreviewMode { CONTENT, EMPTY, LOADING, OFFLINE }
 
 enum class JoinPreviewState {
