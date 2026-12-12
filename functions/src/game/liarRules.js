@@ -136,7 +136,7 @@ function advance({session,submissionsByRound={},assignments={},memberNames={}}){
     const {liarUid}=inspectAssignments(session,assignments);
     if(pub.notice==="guess"){
       const outcome=result(session,submissionsByRound,assignments,memberNames);
-      return {phase:"reveal",durationMs:REVEAL_MS,
+      return {phase:"reveal",durationMs:REVEAL_MS,scoresByUid:outcome.scoresByUid,
         publicState:{publishedResult:outcome.publishedResult}};
     }
     if(!["vote","revote"].includes(pub.notice)){
@@ -155,7 +155,7 @@ function advance({session,submissionsByRound={},assignments={},memberNames={}}){
           notice:"guess",options:TOPICS.slice()}};
     }
     const outcome=result(session,submissionsByRound,assignments,memberNames);
-    return {phase:"reveal",durationMs:REVEAL_MS,
+    return {phase:"reveal",durationMs:REVEAL_MS,scoresByUid:outcome.scoresByUid,
       publicState:{publishedResult:outcome.publishedResult}};
   }
   if(session.phase==="reveal"){

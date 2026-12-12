@@ -275,7 +275,7 @@ internal fun OnlineBalanceGameHost(
                         modifier=Modifier.fillMaxWidth().testTag("balance-cancelled-create"))
                 }
             }
-            if(uid==ownerId&&phase!=GamePhase.FINISHED&&phase!=GamePhase.CANCELLED){
+            if(uid==ownerId&&phase!=GamePhase.REVEAL&&phase!=GamePhase.FINISHED&&phase!=GamePhase.CANCELLED){
                 OutlinedButton(onClick={vm.action("cancel")},
                     enabled=!state.busy&&state.pending==null,
                     modifier=Modifier.fillMaxWidth()){Text("게임 취소")}

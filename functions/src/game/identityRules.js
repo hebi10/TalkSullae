@@ -135,7 +135,7 @@ function advance({session,submissions={},assignments={},memberNames={}}){
   if(session.phase==="voting"){
     const scores=computeScores(session,submissions,assignments);
     return {
-      phase:"reveal",durationMs:REVEAL_MS,
+      phase:"reveal",durationMs:REVEAL_MS,scoresByUid:scores,
       publicState:{
         prompt:pub.prompt,options:pub.options,
         publishedResult:publicReveal(session,assignments,memberNames,scores)

@@ -110,12 +110,13 @@ test("four players complete real anonymous chat, unique guesses, reveal and sett
     assert.equal(view.personal.submitted,true);
     assert.equal(view.personal.alias,ownAlias);
   }
-  const revealed=await action(roomId,sessionId,"player2",rev,"advance",{},n++,1762935780200);
+  const revealed=(await sessionRef.get()).data();
+  assert.equal(revealed.revision,rev);
   assert.equal(revealed.phase,"reveal");
   const revealDoc=await sessionRef.get();
   assert.ok(revealDoc.get("publicState.publishedResult").includes("민지"));
   assert.ok(revealDoc.get("publicState.publishedResult").includes("도윤"));
-  assert.equal((await sessionRef.collection("results").get()).size,0);
+  assert.equal((await sessionRef.collection("results").get()).size,1);
 
   const finished=await action(roomId,sessionId,"player2",revealed.revision,
     "advance",{},n++,1762935790300);

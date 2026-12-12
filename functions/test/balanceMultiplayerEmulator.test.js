@@ -66,7 +66,7 @@ test("two players privately choose A/B then predict one friend, reveal and settl
  assert.equal(reveal.phase,"reveal");
  const pub=(await s.ref.get()).get("publicState.publishedResult");
  assert.ok(pub.includes("A:") && pub.includes("B:"));
- assert.equal((await s.ref.collection("results").get()).size,0);
+ assert.equal((await s.ref.collection("results").get()).size,1);
  const finish=await change(s.roomId,s.sessionId,s.ids[0],reveal.revision,
    "advance",{},base+10161);
  assert.equal(finish.phase,"finished");

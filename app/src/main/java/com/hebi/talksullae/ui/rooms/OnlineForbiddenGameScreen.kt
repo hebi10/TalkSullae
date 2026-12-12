@@ -229,7 +229,7 @@ internal fun OnlineForbiddenGameHost(
                     PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
                 }
                 if(phase==GamePhase.CANCELLED)Text("게임이 취소됐습니다.")
-                if(uid==ownerId&&phase!=GamePhase.FINISHED&&phase!=GamePhase.CANCELLED){
+                if(uid==ownerId&&phase!=GamePhase.REVEAL&&phase!=GamePhase.FINISHED&&phase!=GamePhase.CANCELLED){
                     OutlinedButton(onClick={vm.action("cancel")},
                         enabled=!state.busy&&state.pendingAction==null,
                         modifier=Modifier.fillMaxWidth()){Text("게임 취소")}

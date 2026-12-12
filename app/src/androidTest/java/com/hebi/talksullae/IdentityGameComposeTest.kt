@@ -141,6 +141,21 @@ class IdentityGameComposeTest {
     }
 
     @Test
+    fun ownerCannotCancelAfterReveal() {
+        val repo = FakeGameRepo(GamePhase.REVEAL)
+        compose.setContent {
+            TalkSullaeTheme(darkTheme = true) {
+                OnlineIdentityGameHost(
+                    uid = "owner",roomId = roomId,roomName = "실제 친구방",
+                    ownerId = "owner",members = users,onBack = {},repository = repo
+                )
+            }
+        }
+        compose.onNodeWithText("정체 공개").assertExists()
+        compose.onNodeWithText("게임 취소").assertDoesNotExist()
+    }
+
+    @Test
     fun fourPersonLobbyShowsReadyAndSubmitsOnlyPlayerIntent() {
         val repo = FakeGameRepo(GamePhase.WAITING)
         compose.setContent {

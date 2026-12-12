@@ -11,7 +11,21 @@ import com.hebi.talksullae.firebase.ServerSnapshotGate
 import com.hebi.talksullae.firebase.SnapshotAccess
 import com.hebi.talksullae.firebase.unexpiredMessage
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.tasks.await
+
+// A lost response can be retried with its original request ID. A definitive
+// rejection must not keep the same stale action pinned in the UI.
+internal fun Exception.isRejectedGameAction(): Boolean =
+    when ((this as? FirebaseFunctionsException)?.code) {
+        FirebaseFunctionsException.Code.ABORTED,
+        FirebaseFunctionsException.Code.ALREADY_EXISTS,
+        FirebaseFunctionsException.Code.FAILED_PRECONDITION,
+        FirebaseFunctionsException.Code.INVALID_ARGUMENT,
+        FirebaseFunctionsException.Code.PERMISSION_DENIED,
+        FirebaseFunctionsException.Code.NOT_FOUND -> true
+        else -> false
+    }
 
 internal data class IdentityChatMessage(
     val id: String,

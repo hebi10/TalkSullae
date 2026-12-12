@@ -12,7 +12,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
   assigning: ["playing", "cancelled"],
   playing: ["voting", "reveal", "cancelled"],
   voting: ["voting", "reveal", "cancelled"],
-  reveal: ["finished", "cancelled"],
+  reveal: ["finished"],
   finished: [],
   cancelled: []
 });

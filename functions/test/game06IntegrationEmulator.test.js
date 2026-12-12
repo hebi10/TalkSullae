@@ -15,8 +15,9 @@ const DAY=86400001;
 const auth=uid=>({auth:{uid,token:{name:uid}}});
 const requestId=()=>"game06-qa-request-"+String(++sequence).padStart(12,"0");
 
-async function makeRoom(){
+async function makeRoom(size=4){
   const participants=["qa06-owner","qa06-player2","qa06-player3","qa06-player4"];
+  while(participants.length<size)participants.push("qa06-player"+(participants.length+1));
   const owner=participants[0];
   const created=await rooms.createRoom(db,{...auth(owner),data:{
     name:"GAME-06 통합 검증방",description:"",requiresApproval:false
@@ -126,6 +127,18 @@ test("four different games finish in one persistent room without leaking state o
       at+=DAY;
       state=await action(room.roomId,sessionId,gameId,room.owner,
         state.revision,"advance",{},at);
+      if(state.phase==="reveal"){
+        const published=await ref.get();
+        assert.ok(published.get("publicState.publishedResult"));
+        await assert.rejects(action(room.roomId,sessionId,gameId,room.owner,
+          state.revision,"cancel",{},at+1),err=>err.code==="failed-precondition");
+        assert.equal((await ref.collection("results").get()).size,1);
+        assert.equal((await room.ref.collection("recordEvents").doc(sessionId).get()).exists,true);
+        for(const uid of room.participants){
+          const stats=room.ref.collection("playerStats").doc(uid);
+          assert.equal((await stats.collection("games").doc(sessionId).get()).exists,true);
+        }
+      }
     }
     assert.equal(state.phase,"finished",gameId+" must reach finished");
     const result=await ref.collection("results").doc("final").get();
@@ -184,4 +197,45 @@ test("a cancelled round frees the room without producing a settlement",async()=>
     next.revision,"cancel");
   assert.equal((await room.ref.get()).get("activeGameSessionId"),null);
   assert.equal((await room.ref.collection("recordSettlements").get()).size,0);
+});
+
+test("six players can join, ready and submit concurrently without allowing out-of-order input",async()=>{
+  const room=await makeRoom(6);
+  const {participants,owner,roomId}=room;
+  const {sessionId}=await create(room,"identity");
+  const ref=room.ref.collection("gameSessions").doc(sessionId);
+  const act=(uid,rev,kind,payload={},at)=>action(roomId,sessionId,"identity",uid,rev,kind,payload,at);
+  const joined=await Promise.all(participants.slice(1).map(uid=>act(uid,0,"join")));
+  assert.equal(new Set(joined.map(r=>r.revision)).size,5);
+  const ready=await Promise.all(participants.map(uid=>act(uid,5,"set_ready",{ready:true})));
+  assert.equal(new Set(ready.map(r=>r.revision)).size,6);
+  await assert.rejects(act(owner,5,"set_ready",{ready:false}),e=>e.code==="aborted");
+  await assert.rejects(act(owner,10,"start"),e=>e.code==="aborted");
+  const started=await act(owner,11,"start");
+  const voting=await act(owner,started.revision,"advance",{},BASE_TIME+180001);
+  const assignments=await ref.collection("privateAssignments").get();
+  const submit=uid=>({auth:{uid},data:{
+    roomId,sessionId,gameId:"identity",rulesVersion:1,expectedRevision:voting.revision,
+    requestId:requestId(),payload:{kind:"submit",choice:Object.fromEntries(
+      assignments.docs.filter(doc=>doc.id!==uid).map(doc=>[doc.get("data.alias"),doc.id]))}
+  }});
+  const requests=participants.map(submit);
+  const send=req=>games.gameSessionAction(db,req,productionRules,()=>BASE_TIME+181000);
+  await assert.rejects(send({...requests[0],data:{...requests[0].data,
+    expectedRevision:started.revision}}),e=>e.code==="aborted");
+  const results=await Promise.all(requests.map(send));
+  assert.equal(new Set(results.map(r=>r.revision)).size,6);
+  assert.equal(results.filter(r=>r.phase==="reveal").length,1);
+  assert.equal((await ref.collection("privateSubmissions").get()).size,6);
+  for(const req of requests)assert.equal((await send(req)).deduplicated,true);
+  const final=await ref.collection("results").doc("final").get();
+  assert.deepEqual(final.get("scoresByUid"),Object.fromEntries(participants.map(uid=>[uid,500])));
+  assert.equal((await ref.get()).get("phase"),"reveal");
+  await assert.rejects(send(submit(owner)),e=>e.code==="aborted");
+  await Promise.all([1,2].map(()=>games.expireDueGameSessions(db,productionRules,()=>BASE_TIME+200000)));
+  assert.equal((await ref.get()).get("phase"),"finished");
+  assert.equal((await ref.collection("results").get()).size,1);
+  for(const uid of participants){
+    assert.equal((await room.ref.collection("playerStats").doc(uid).get()).get("totalGames"),1);
+  }
 });
