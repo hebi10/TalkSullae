@@ -1,5 +1,6 @@
 "use strict";
 
+const {contentKey,freshPool}=require("./contentRotation");
 const {randomInt} = require("node:crypto");
 const {HttpsError} = require("firebase-functions/v2/https");
 
@@ -12,7 +13,32 @@ const PROMPTS = Object.freeze([
   "우리 중 여행에서 길을 잃을 것 같은 사람은?",
   "우리 중 비밀을 가장 잘 지킬 것 같은 사람은?",
   "다시 학생이 된다면 가장 먼저 하고 싶은 일은?",
-  "처음 만났을 때 친구들의 첫인상은 어땠나요?"
+  "처음 만났을 때 친구들의 첫인상은 어땠나요?",
+  "친구들과 하루 동안 가게를 연다면 무엇을 팔고 싶나요?",
+  "약속에 한 시간 일찍 도착하면 무엇을 하나요?",
+  "단체 사진을 찍기 직전 가장 먼저 하는 말은?",
+  "친구가 갑자기 캠핑을 가자고 하면 무엇부터 챙기나요?",
+  "우리끼리 예능을 찍는다면 내가 맡고 싶은 역할은?",
+  "친구에게 추천하고 싶은 나만의 야식 조합은?",
+  "내가 게임에서 졌을 때 가장 자주 하는 말은?",
+  "다 같이 놀러 갔을 때 요리를 맡긴다면 누구를 고를까요?",
+  "엘리베이터에서 친구를 만났을 때 첫마디는?",
+  "다음 모임에서 함께 배워 보고 싶은 취미는?",
+  "친구와 노래방에 가면 첫 곡은 어떻게 정하나요?",
+  "비 오는 날 약속이 취소되면 어떻게 보낼 건가요?",
+  "오늘 하루만 동물이 된다면 무엇을 하고 싶나요?",
+  "영화관에 도착하면 가장 먼저 하는 일은?",
+  "우리끼리 단체 티셔츠를 만들면 어떤 문구를 넣을까요?",
+  "이번 주에 소소하게 웃었던 순간은 언제였나요?",
+  "어릴 때 가장 좋아했던 학교 행사는 무엇인가요?",
+  "주말 아침에 갑자기 눈이 오면 어디로 가고 싶나요?",
+  "편의점에서 간식 두 개만 고른다면 무엇인가요?",
+  "선물 포장에 자신만의 특징이 있다면 무엇인가요?",
+  "친구를 깜짝 놀라게 할 작은 이벤트를 기획한다면?",
+  "모두 함께 일주일을 산다면 내가 맡을 집안일은?",
+  "보드게임을 처음 배울 때 설명서부터 읽는 편인가요?",
+  "하루만 다른 사람의 재능을 빌릴 수 있다면 무엇을 고르나요?",
+  "우리 모임에 가장 잘 어울리는 별명은 무엇일까요?"
 ]);
 const CHAT_MS=180_000;
 const GUESS_MS=90_000;
@@ -31,7 +57,7 @@ function shuffle(input,random=randomInt){
   }
   return items;
 }
-function prepare({participants},random=randomInt){
+function prepare({recent=[],participants},random=randomInt){
   if(!Array.isArray(participants)||participants.length<4||participants.length>10 ||
      new Set(participants).size!==participants.length){
     throw new HttpsError("failed-precondition","너 누구야?는 중복 없는 4~10명이 필요합니다.");
@@ -41,8 +67,10 @@ function prepare({participants},random=randomInt){
     [uid,{alias:assignedAliases[i]}]));
   // Public order is canonical and never based on the secret participant assignments.
   const publicOptions=ALIASES.filter(alias=>assignedAliases.includes(alias));
-  const prompt=PROMPTS[random(PROMPTS.length)];
+  const pool=freshPool(PROMPTS,recent);
+  const prompt=pool[random(pool.length)];
   return {
+    contentKeys:[contentKey(prompt)],
     phase:"playing",durationMs:CHAT_MS,
     publicState:{prompt,options:publicOptions},
     privateByUid

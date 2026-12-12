@@ -1,11 +1,16 @@
 "use strict";
 
+const {contentKey,freshPool}=require("./contentRotation");
 const {randomInt}=require("node:crypto");
 const {HttpsError}=require("firebase-functions/v2/https");
 
 const WORDS=Object.freeze([
   "치킨","여행","커피","축구","초콜릿","영화","도서관","고양이",
-  "바다","비행기","버스","사진","운동","노래","과자"
+  "바다","비행기","버스","사진","운동","노래","과자","점심",
+  "저녁","약속","주말","날씨","내일","어제","오늘","지금",
+  "잠깐","진짜","처음","시간","친구","생각","커플","게임",
+  "메뉴","휴대폰","지하철","택시","산책","아이스크림","라면","피자",
+  "선물","편의점","노트북","강아지","카페","아침","공원","방학"
 ]);
 const CHAT_MS=180000,REVEAL_MS=10000;
 
@@ -19,15 +24,16 @@ function shuffle(input,random=randomInt){
   return a;
 }
 
-function prepare({participants},random=randomInt){
+function prepare({recent=[],participants},random=randomInt){
   if(!Array.isArray(participants)||participants.length<3||participants.length>10||
      new Set(participants).size!==participants.length){
     throw new HttpsError("failed-precondition","금지어 채팅은 중복 없는 3~10명이 필요합니다.");
   }
-  const assigned=shuffle(WORDS,random).slice(0,participants.length);
+  const assigned=shuffle(freshPool(WORDS,recent,participants.length),random).slice(0,participants.length);
   const privateByUid=Object.fromEntries(participants.map((uid,i)=>
     [uid,{forbiddenWord:assigned[i]}]));
   return {
+    contentKeys:assigned.map(contentKey),
     phase:"playing",durationMs:CHAT_MS,
     publicState:{prompt:"자신의 금지어는 모릅니다. 다른 친구에게 말을 유도해 보세요.",
       eliminatedUids:[]},

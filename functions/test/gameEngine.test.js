@@ -106,3 +106,28 @@ test("create and action requests reject supplied server identities or invalid ve
   assert.equal(submissionId("u",1,"voting"),submissionId("u",1,"voting"));
   assert.notEqual(submissionId("u",1,"voting"),submissionId("u",2,"voting"));
 });
+
+test("each game rotates content and keeps recent choices out of public sessions",()=>{
+  const {rememberContent}=require("../src/game/contentRotation");
+  const players=Array.from({length:10},(_,i)=>"p"+i);
+  const minimum={identity:30,balance:24,liar:32,forbidden:48};
+  for(const gameId of Object.keys(minimum)){
+    const rule=productionRules.require(gameId,1);
+    const all=rule.PROMPTS||rule.QUESTIONS||rule.TOPICS||rule.WORDS;
+    assert.ok(all.length>=minimum[gameId]);
+    assert.equal(new Set(all.map(value=>JSON.stringify(value))).size,all.length);
+    let recent=[];
+    for(let i=0;i<12;i++){
+      const setup=rule.prepare({participants:players,session:{mode:"realtime"},recent},()=>0);
+      assert.equal(setup.contentKeys.length,gameId==="forbidden"?10:1);
+      assert.equal(new Set(setup.contentKeys).size,setup.contentKeys.length);
+      for(const key of setup.contentKeys){
+        assert.ok(!recent.includes(key));
+        assert.ok(!JSON.stringify(setup.publicState).includes(key));
+      }
+      recent=rememberContent(gameId,recent,setup.contentKeys);
+      assert.ok(recent.length<=(gameId==="forbidden"?30:8));
+      validatePhasePublicState(setup.publicState,setup.phase);
+    }
+  }
+});

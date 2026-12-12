@@ -25,6 +25,7 @@ const ACTION_KEYS=Object.freeze({
   cancel:new Set(["kind"])
 });
 const sha=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const {rememberContent}=require("./contentRotation");
 const {prepareSettlement}=require("./recordService");
 const nonemptyObject=value=>value!==null && typeof value==="object" &&
   !Array.isArray(value) && Object.getPrototypeOf(value)===Object.prototype;
@@ -279,7 +280,10 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
         throw new HttpsError("failed-precondition","활성 멤버가 아닌 참가자가 있습니다.");
       }
       const rule=rules.require(session.gameId,session.rulesVersion);
-      const setup=rule.prepare({session,participants:[...participants],nowMillis:timestamp});
+      const historyRef=roomRef.collection("gameContentHistory").doc(session.gameId);
+      const history=await tx.get(historyRef);
+      const recent=history.get("keys")||[];
+      const setup=rule.prepare({session,participants:[...participants],recent,nowMillis:timestamp});
       if(!nonemptyObject(setup)||!["assigning","playing","voting"].includes(setup.phase)){
         throw new HttpsError("failed-precondition","게임 시작 상태가 올바르지 않습니다.");
       }
@@ -290,6 +294,10 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
       if(descriptor.hasSecretAssignments &&
          Object.keys(privateByUid).length!==participants.length){
         throw new HttpsError("failed-precondition","모든 참가자의 비밀 역할이 배정되지 않았습니다.");
+      }
+      if(setup.contentKeys){
+        const keys=rememberContent(session.gameId,recent,setup.contentKeys);
+        extraWrites.push(()=>tx.set(historyRef,{keys}));
       }
       phase=setup.phase;
       changes={
