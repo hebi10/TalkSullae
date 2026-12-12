@@ -1,12 +1,12 @@
 package com.hebi.talksullae
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ListenerRegistration
 import com.hebi.talksullae.design.TalkSullaeTheme
@@ -26,7 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class ForbiddenGameComposeTest {
-    @get:Rule val compose=createComposeRule()
+    @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
     private val roomId="12345678901234567890"
     private val sessionId="c".repeat(64)
     private val users=listOf(
@@ -117,13 +117,13 @@ class ForbiddenGameComposeTest {
     }
     @Test fun onlyOtherPlayersForbiddenWordsAppearAndChatUsesRealSender(){
         val repo=Fake(GamePhase.PLAYING)
+        compose.configureGameChatWindow()
         mount(repo)
         compose.waitUntil(8000){
             compose.onAllNodesWithText("지훈 · 커피").fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(0,compose.onAllNodesWithText("치킨").fetchSemanticsNodes().size)
-        compose.onNodeWithTag("forbidden-chat-input").performScrollTo().performTextInput("안전한 메시지")
-        compose.onNodeWithTag("forbidden-chat-send").performScrollTo().performClick()
+        compose.typeAndSendGameChat("forbidden-chat-input", "forbidden-chat-send", "안전한 메시지")
         compose.waitUntil(8000){repo.lastText!=null}
         compose.runOnIdle{assertEquals("안전한 메시지",repo.lastText)}
     }

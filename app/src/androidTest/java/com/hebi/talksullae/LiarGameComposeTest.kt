@@ -1,14 +1,14 @@
 package com.hebi.talksullae
 
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ListenerRegistration
 import com.hebi.talksullae.design.TalkSullaeTheme
@@ -28,7 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class LiarGameComposeTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val roomId = "12345678901234567890"
     private val sessionId = "b".repeat(64)
     private val people = listOf(
@@ -170,14 +170,14 @@ class LiarGameComposeTest {
     @Test
     fun liarCanChatWithoutSeeingThePrivateTopic() {
         val repo = FakeRepo(GamePhase.PLAYING,role = "liar")
+        compose.configureGameChatWindow()
         mount(repo)
         compose.waitUntil(8000) {
             compose.onAllNodesWithText("내 역할: 라이어",substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("내 역할: 라이어",substring = true).assertExists()
-        compose.onNodeWithTag("liar-chat-input").performScrollTo().performTextInput("비밀을 추리해요")
-        compose.onNodeWithTag("liar-chat-send").performScrollTo().assertIsEnabled().performClick()
+        compose.typeAndSendGameChat("liar-chat-input", "liar-chat-send", "비밀을 추리해요")
         compose.waitUntil(8000) { repo.lastText != null }
         compose.runOnIdle { assertEquals("비밀을 추리해요",repo.lastText) }
         compose.onNodeWithText("비밀 주제: 커피",substring = true)

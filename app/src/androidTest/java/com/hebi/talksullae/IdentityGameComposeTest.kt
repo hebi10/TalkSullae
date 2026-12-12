@@ -1,6 +1,7 @@
 package com.hebi.talksullae
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -10,7 +11,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ListenerRegistration
 import com.hebi.talksullae.design.TalkSullaeTheme
@@ -30,7 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class IdentityGameComposeTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val roomId = "12345678901234567890"
     private val sessionId = "a".repeat(64)
     private val users = listOf(
@@ -194,6 +194,7 @@ class IdentityGameComposeTest {
     @Test
     fun anonymousGameChatShowsAliasNotRealIdentityAndSendsText() {
         val repo = FakeGameRepo(GamePhase.PLAYING)
+        compose.configureGameChatWindow()
         compose.setContent {
             TalkSullaeTheme(darkTheme = true) {
                 OnlineIdentityGameHost(
@@ -208,8 +209,7 @@ class IdentityGameComposeTest {
         }
         compose.onNodeWithText("토끼").assertExists()
         compose.onNodeWithText("안녕하세요").assertExists()
-        compose.onNodeWithTag("identity-chat-input").performTextInput("비밀 대화")
-        compose.onNodeWithTag("identity-chat-send").performClick()
+        compose.typeAndSendGameChat("identity-chat-input", "identity-chat-send", "비밀 대화")
         compose.waitUntil(6000) { repo.lastMessage != null }
         compose.runOnIdle { assertEquals("비밀 대화", repo.lastMessage) }
     }
