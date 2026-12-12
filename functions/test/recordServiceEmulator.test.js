@@ -57,7 +57,9 @@ async function finishGame(room,at){
    revision=(await action(roomId,sessionId,uid,revision,"submit",
      {choice},at+180100)).revision;
  }
- const reveal=await action(roomId,sessionId,owner,revision,"advance",{},at+180200);
+ const reveal=(await ref.get()).data();
+ assert.equal(reveal.phase,"reveal");
+ assert.equal(reveal.revision,revision);
  const ended=await action(roomId,sessionId,owner,reveal.revision,"advance",{},at+190201);
  return {sessionId,ref,reveal,ended};
 }

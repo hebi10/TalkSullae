@@ -36,7 +36,7 @@ const fakeRules=makeRuleRegistry([{
     }
     if(session.phase==="voting"){
       assert.equal(Object.keys(submissions).length,2);
-      return {phase:"reveal",durationMs:5000,publicState:{publishedResult:"선택 결과 확인"}};
+      return {phase:"reveal",durationMs:5000,scoresByUid:{owner:100,member:120},publicState:{publishedResult:"선택 결과 확인"}};
     }
     if(session.phase==="reveal"){
       return {phase:"finished",publicState:{publishedResult:"모두 종료"},

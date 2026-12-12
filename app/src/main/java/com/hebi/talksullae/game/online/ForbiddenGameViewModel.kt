@@ -385,9 +385,15 @@ internal class ForbiddenGameViewModel(private val repository: OnlineGameSessionR
                 }
             }catch(e:Exception){
                 if(generation == sessionGeneration && sessionId == id){
-                    mutable.update { it.copy(
-                        error = (e.localizedMessage ?: "게임 요청 실패") + " · 같은 요청 재시도 가능"
-                    ) }
+                    if(e.isRejectedGameAction()){
+                        mutable.update { it.copy(pendingAction = null, info = e.localizedMessage) }
+                        refresh()
+                        refreshPersonal(room,id,generation)
+                    }else{
+                        mutable.update { it.copy(
+                            error = (e.localizedMessage ?: "게임 요청 실패") + " · 같은 요청 재시도 가능"
+                        ) }
+                    }
                 }
             }finally{
                 if(generation == sessionGeneration) mutable.update { it.copy(busy = false) }

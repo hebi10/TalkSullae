@@ -213,9 +213,14 @@ internal class BalanceGameViewModel(
                     refreshPersonal(currentRoom,id,token)
                 }
             }catch(e:Exception){
-                if(token==generation&&gameId==id)mutable.update{
-                    it.copy(error=(e.localizedMessage?:"게임 요청 실패")+
-                        " · 같은 요청 재시도 가능")
+                if(token==generation&&gameId==id){
+                    if(e.isRejectedGameAction()){
+                        mutable.update{it.copy(pending=null,info=e.localizedMessage)}
+                        refresh()
+                        refreshPersonal(currentRoom,id,token)
+                    }else mutable.update{
+                        it.copy(error=(e.localizedMessage?:"게임 요청 실패")+" · 같은 요청 재시도 가능")
+                    }
                 }
             }finally{
                 if(token==generation)mutable.update{it.copy(busy=false)}

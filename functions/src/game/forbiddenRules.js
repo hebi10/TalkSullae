@@ -87,7 +87,7 @@ function advance({session,assignments={},memberNames={}}){
       const status=eliminated.includes(uid)?"탈락":"생존";
       return name+" · "+status+" · "+scores[uid]+"점";
     });
-    return {phase:"reveal",durationMs:REVEAL_MS,
+    return {phase:"reveal",durationMs:REVEAL_MS,scoresByUid:scores,
       publicState:{prompt:session.publicState.prompt,eliminatedUids:eliminated,
         publishedResult:lines.join("\n")}};
   }

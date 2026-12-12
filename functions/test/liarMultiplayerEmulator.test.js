@@ -119,7 +119,7 @@ test("real four-player game has private role/topic, timed chat, votes, guess and
    "advance",{},baseline+180400);
  assert.equal(reveal.phase,"reveal");
  assert.equal((await s.ref.get()).get("publicState.publishedResult").includes(topic),true);
- assert.equal((await s.ref.collection("results").get()).size,0);
+ assert.equal((await s.ref.collection("results").get()).size,1);
  const finished=await action(s.roomId,s.sessionId,s.owner,reveal.revision,
    "advance",{},baseline+190500);
  assert.equal(finished.phase,"finished");

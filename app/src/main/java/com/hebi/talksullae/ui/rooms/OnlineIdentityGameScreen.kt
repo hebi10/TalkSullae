@@ -381,7 +381,7 @@ internal fun OnlineIdentityGameHost(
             }
             if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다.")
 
-            if (uid == ownerId && phase != GamePhase.FINISHED &&
+            if (uid == ownerId && phase != GamePhase.REVEAL && phase != GamePhase.FINISHED &&
                 phase != GamePhase.CANCELLED) {
                 OutlinedButton(onClick = { vm.action("cancel") },
                     enabled = !state.busy && state.pendingAction == null,

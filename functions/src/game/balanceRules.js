@@ -116,7 +116,7 @@ function advance({session,submissionsByPhase={},memberNames={}}){
   }
   if(session.phase==="voting"){
     const outcome=calculate(session,submissionsByPhase,memberNames);
-    return {phase:"reveal",durationMs:REVEAL_MS,
+    return {phase:"reveal",durationMs:REVEAL_MS,scoresByUid:outcome.scoresByUid,
       publicState:{...pub,publishedResult:outcome.publishedResult}};
   }
   if(session.phase==="reveal"){
