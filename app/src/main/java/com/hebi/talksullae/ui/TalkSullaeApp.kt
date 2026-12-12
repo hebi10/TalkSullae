@@ -100,6 +100,8 @@ import com.hebi.talksullae.data.RoomPreviewMode
 import com.hebi.talksullae.ui.entry.CreateRoomScreen
 import com.hebi.talksullae.ui.entry.OnboardingScreen
 import com.hebi.talksullae.ui.entry.WelcomeScreen
+import com.hebi.talksullae.update.LocalPlayUpdates
+import com.hebi.talksullae.update.PlayUpdateNotice
 import com.hebi.talksullae.ui.entry.UserProfileEditorScreen
 import com.hebi.talksullae.ui.entry.ServiceNoticeScreen
 import com.hebi.talksullae.ui.rooms.InviteScreen
@@ -366,7 +368,13 @@ fun TalkSullaeApp(
     val editingRoomChat = route == Room && roomTab == "chat" &&
         WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
+    val previewUpdate = LocalPlayUpdates.current?.isPreview == true
+    val canPreviewUpdate = {
+        previewUpdate && route == Welcome && !loginBusy &&
+            incomingInviteCode == null && incomingNotification == null
+    }
     TalkSullaeTheme(darkTheme = isDark) {
+        PlayUpdateNotice(canPreviewUpdate, installNotice = false)
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
@@ -405,6 +413,7 @@ fun TalkSullaeApp(
                 )
             },
             bottomBar = {
+                PlayUpdateNotice(canPreviewUpdate, installNotice = true)
                 if (route == Main && !profileLoading && !onlineDepth) {
                     MainNavigation(current = mainTab, onSelect = { mainTab = it })
                 }
@@ -601,7 +610,12 @@ fun TalkSullaeApp(
                                 incomingNotification = incomingNotification,
                                 notificationDeliveryId = notificationDeliveryId,
                                 onNotificationHandled = onNotificationHandled,
-                                showClose = false
+                                showClose = false,
+                                allowUpdate = {
+                                    route == Main && mainTab == "rooms" && !loginBusy && !profileLoading &&
+                                        !profileSaving && signedUser != null && onlineProfile != null &&
+                                        incomingInviteCode == null && incomingNotification == null
+                                },
                             )
                             else -> ProfileScreen(
                                 darkTheme = isDark,

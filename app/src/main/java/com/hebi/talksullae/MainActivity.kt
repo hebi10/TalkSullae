@@ -14,6 +14,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.core.view.WindowCompat
 import com.hebi.talksullae.ui.TalkSullaeApp
+import androidx.compose.runtime.CompositionLocalProvider
+import com.hebi.talksullae.update.LocalPlayUpdates
+import com.hebi.talksullae.update.PlayUpdates
 
 class MainActivity : ComponentActivity() {
     private var pendingInviteCode by mutableStateOf<String?>(null)
@@ -48,6 +51,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val updates = PlayUpdates(this)
+        lifecycle.addObserver(updates)
         readInvite(intent)
         readNotification(intent)
         enableEdgeToEdge(
@@ -55,6 +60,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
+            CompositionLocalProvider(LocalPlayUpdates provides updates) {
             TalkSullaeApp(
                 incomingInviteCode = pendingInviteCode,
                 incomingInviteDeliveryId = inviteDeliveryId,
@@ -79,6 +85,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !isDark
                 }
             })
+            }
         }
     }
 }
