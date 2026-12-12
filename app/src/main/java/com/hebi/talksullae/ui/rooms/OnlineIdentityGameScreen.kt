@@ -81,7 +81,8 @@ internal fun OnlineIdentityGameHost(
     ownerId: String,
     members: List<CloudMember>,
     onBack: () -> Unit,
-    repository: OnlineGameSessionRepository? = null
+    repository: OnlineGameSessionRepository? = null,
+    onRecords: (() -> Unit)? = null
 ) {
     val repo = remember(repository) { repository ?: FirestoreOnlineGameSessionRepository() }
     val factory = remember(repo) {
@@ -111,6 +112,7 @@ internal fun OnlineIdentityGameHost(
     val targets = snapshot?.participants?.map { it.uid }?.filter { it != uid }.orEmpty()
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val deadline = snapshot?.session?.deadlineEpochMillis
+        ?.takeUnless { phase == GamePhase.WAITING || phase == GamePhase.READY }
     LaunchedEffect(deadline) {
         while (deadline != null) {
             nowMillis = System.currentTimeMillis()
@@ -210,7 +212,7 @@ internal fun OnlineIdentityGameHost(
                     }
                 }
             } else if (phase == GamePhase.WAITING || phase == GamePhase.READY) {
-                remaining?.let { Text(gameDeadlineLabel(it), style=MaterialTheme.typography.bodySmall) }
+                Text("참가·준비 변경 없이 24시간이 지나면 대기실이 닫힙니다.", style = MaterialTheme.typography.bodySmall)
             }
             if (snapshot.fromCache) {
                 Text("캐시 화면입니다. 서버 동기화를 확인해 주세요.",
@@ -310,6 +312,13 @@ internal fun OnlineIdentityGameHost(
                     style = MaterialTheme.typography.titleMedium)
                 Text("내 별칭과 내 이름은 추리에서 제외됩니다.",
                     style = MaterialTheme.typography.bodySmall)
+                snapshot.submissionCount?.let { count ->
+                    Text("추리 제출 $count/${snapshot.participants.size}명", style = MaterialTheme.typography.bodySmall)
+                }
+                RoundChatReview(snapshot.session.sessionId) {
+                    IdentityMessages(state.messages, ownAlias, state.canLoadOlder, state.loadingOlder,
+                        vm::loadOlder, modifier = Modifier.heightIn(max = 280.dp))
+                }
                 if (ownAlias == null) Text("개인 별칭 확인 중…")
                 else Text("선택 ${selections.size}/${guessAliases.size} · 남은 선택 ${(guessAliases.size - selections.size).coerceAtLeast(0)}",
                     style = MaterialTheme.typography.titleSmall)
@@ -343,6 +352,7 @@ internal fun OnlineIdentityGameHost(
             }
 
             if (phase == GamePhase.REVEAL || phase == GamePhase.FINISHED) {
+                MyRoundResult(state.personal, onRecords)
                 Column(Modifier.fillMaxWidth().padding(vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -361,14 +371,14 @@ internal fun OnlineIdentityGameHost(
                     } else {
                         result.lineSequence().filter { it.isNotBlank() }.forEach { line ->
                             val alias = line.substringBefore(" = ").substringBefore(":").trim()
-                            val recognizedAlias = alias in setOf("고양이", "토끼", "부엉이", "여우", "판다",
-                                "펭귄", "강아지", "곰")
+                            val recognizedAlias = com.hebi.talksullae.design.avatarResource(alias) != null
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 if (recognizedAlias) ProfileAvatar(alias, Modifier.size(32.dp))
                                 // Display the original server-published line without calculating or inferring scores.
                                 Text(line, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                guessVerdict(state.personal, alias)?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
                             }
                         }
                     }
@@ -379,7 +389,7 @@ internal fun OnlineIdentityGameHost(
                 Spacer(Modifier.weight(1f))
                 PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
             }
-            if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다.")
+            if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
 
             if (uid == ownerId && phase != GamePhase.REVEAL && phase != GamePhase.FINISHED &&
                 phase != GamePhase.CANCELLED) {
@@ -403,33 +413,22 @@ private fun IdentityMessages(
     onLoadOlder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth()
-            .verticalScroll(rememberScrollState()).testTag("identity-chat-messages"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (canLoadOlder) {
-            TextButton(onClick = onLoadOlder, enabled = !loadingOlder) {
-                Text(if (loadingOlder) "이전 대화 조회 중…" else "이전 대화 보기")
-            }
-        }
-        messages.forEach { message ->
-            val own = message.alias == ownAlias
-            Row(modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
-                verticalAlignment = Alignment.Top) {
-                if (!own) ProfileAvatar(message.alias, Modifier.padding(end = 8.dp).size(32.dp))
-                Column(Modifier.fillMaxWidth(0.84f), horizontalAlignment = if (own) Alignment.End else Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (own) "나 · ${message.alias}" else message.alias, style = MaterialTheme.typography.labelMedium)
-                    val time = remember(message.createdAtMillis) {
-                        message.createdAtMillis?.let { SimpleDateFormat("HH:mm", Locale.KOREA).format(Date(it)) }
-                    }
-                    ChatBubbleWithTime(message.text, time, own)
+    GameChatTimeline(messages, { it.id }, "identity-chat-messages", modifier,
+        canLoadOlder, loadingOlder, onLoadOlder, "아직 익명 대화가 없습니다.") { message ->
+        val own = message.alias == ownAlias
+        Row(modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
+            verticalAlignment = Alignment.Top) {
+            if (!own) ProfileAvatar(message.alias, Modifier.padding(end = 8.dp).size(32.dp))
+            Column(Modifier.fillMaxWidth(0.84f), horizontalAlignment = if (own) Alignment.End else Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (own) "나 · ${message.alias}" else message.alias, style = MaterialTheme.typography.labelMedium)
+                val time = remember(message.createdAtMillis) {
+                    message.createdAtMillis?.let { SimpleDateFormat("HH:mm", Locale.KOREA).format(Date(it)) }
                 }
+                ChatBubbleWithTime(message.text, time, own)
             }
         }
-        if (messages.isEmpty()) Text("아직 익명 대화가 없습니다.")
     }
 }
 

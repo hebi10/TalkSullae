@@ -47,7 +47,8 @@ import kotlin.math.max
 internal fun OnlineForbiddenGameHost(
     uid: String,roomId: String,roomName: String,ownerId: String,
     members: List<CloudMember>,onBack: () -> Unit,
-    repository: OnlineGameSessionRepository? = null
+    repository: OnlineGameSessionRepository? = null,
+    onRecords: (() -> Unit)? = null
 ) {
     val repo=remember(repository){repository ?: FirestoreOnlineGameSessionRepository()}
     val factory=remember(repo){
@@ -71,6 +72,7 @@ internal fun OnlineForbiddenGameHost(
         ?.mapNotNull{it as? String}.orEmpty()
     var nowMillis by remember{mutableLongStateOf(System.currentTimeMillis())}
     val deadline=snap?.session?.deadlineEpochMillis
+        ?.takeUnless { phase == GamePhase.WAITING || phase == GamePhase.READY }
     LaunchedEffect(deadline){
         while(deadline!=null){
             nowMillis=System.currentTimeMillis()
@@ -125,6 +127,7 @@ internal fun OnlineForbiddenGameHost(
                 )
                 if(phase==GamePhase.WAITING||phase==GamePhase.READY){
                     Text("참가 ${snap.participants.size}명 · 최소 3명, 최대 10명")
+                    Text("참가·준비 변경 없이 24시간이 지나면 대기실이 닫힙니다.", style = MaterialTheme.typography.bodySmall)
                     Text(lobbyReadinessLabel(snap.participants.size, snap.participants.count { it.ready }, 3, phase, snap.fromCache),
                         style = MaterialTheme.typography.bodySmall)
                     snap.participants.forEach{player->
@@ -181,19 +184,11 @@ internal fun OnlineForbiddenGameHost(
                         if(uid in eliminated)Text("금지어를 말해 탈락했습니다. 채팅을 보낼 수 없습니다.",
                             color = MaterialTheme.colorScheme.error)
                     }
-                    Column(Modifier.fillMaxWidth().heightIn(max=280.dp)
-                        .verticalScroll(rememberScrollState()).testTag("forbidden-chat-messages"),
-                        verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        if(state.canLoadOlder){
-                            TextButton(onClick=vm::loadOlder,enabled=!state.loadingOlder){
-                                Text(if(state.loadingOlder)"이전 대화 조회 중…" else "이전 대화 보기")
-                            }
-                        }
-                        state.messages.forEach{message->
-                            GameConversationMessage(message, names[message.senderUid] ?: "친구",
-                                own = message.senderUid == uid)
-                        }
-                        if(state.messages.isEmpty())Text("아직 대화가 없습니다.")
+                    GameChatTimeline(state.messages, { it.id }, "forbidden-chat-messages",
+                        Modifier.heightIn(max = 280.dp), state.canLoadOlder, state.loadingOlder,
+                        vm::loadOlder, "아직 대화가 없습니다.") { message ->
+                        GameConversationMessage(message, names[message.senderUid] ?: "친구",
+                            own = message.senderUid == uid)
                     }
                     OutlinedTextField(
                         value=state.draft,onValueChange=vm::editMessage,
@@ -217,6 +212,7 @@ internal fun OnlineForbiddenGameHost(
                     }
                 }
                 if(phase==GamePhase.REVEAL||phase==GamePhase.FINISHED){
+                    MyRoundResult(state.personal, onRecords)
                     ContentCard {
                         Text("금지어 결과",style=MaterialTheme.typography.titleMedium)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -228,7 +224,7 @@ internal fun OnlineForbiddenGameHost(
                 if (phase == GamePhase.FINISHED) {
                     PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
                 }
-                if(phase==GamePhase.CANCELLED)Text("게임이 취소됐습니다.")
+                if(phase==GamePhase.CANCELLED)Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
                 if(uid==ownerId&&phase!=GamePhase.REVEAL&&phase!=GamePhase.FINISHED&&phase!=GamePhase.CANCELLED){
                     OutlinedButton(onClick={vm.action("cancel")},
                         enabled=!state.busy&&state.pendingAction==null,

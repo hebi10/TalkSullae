@@ -14,7 +14,8 @@ data class OnlineGameSnapshot(
     val mode: GameMode,
     val participants: List<GameLobbyPlayer>,
     val publicState: Map<String, Any?>,
-    val fromCache: Boolean
+    val fromCache: Boolean,
+    val submissionCount: Int? = null
 )
 
 /**
@@ -92,7 +93,10 @@ object OnlineGameSessionDecoder {
 
         return OnlineGameSnapshot(
             session = view, mode = mode, participants = players,
-            publicState = publicState, fromCache = fromCache
+            publicState = publicState, fromCache = fromCache,
+            submissionCount = number(data["submissionCount"])?.takeIf {
+                it in 0L..players.size.toLong()
+            }?.toInt()
         )
     }
 }

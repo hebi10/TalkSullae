@@ -128,6 +128,10 @@ test("four different games finish in one persistent room without leaking state o
       state=await action(room.roomId,sessionId,gameId,room.owner,
         state.revision,"advance",{},at);
       if(state.phase==="reveal"){
+        const me=await games.getMyGameSession(db,{...auth(room.owner),data:{roomId:room.roomId,sessionId}});
+        assert.equal(typeof me.personal.result.rawScore,"number");
+        assert.ok(Number.isSafeInteger(me.personal.result.seasonPoints));
+        assert.equal(Object.hasOwn(me.public,"result"),false);
         const published=await ref.get();
         assert.ok(published.get("publicState.publishedResult"));
         await assert.rejects(action(room.roomId,sessionId,gameId,room.owner,
@@ -230,6 +234,15 @@ test("six players can join, ready and submit concurrently without allowing out-o
   for(const req of requests)assert.equal((await send(req)).deduplicated,true);
   const final=await ref.collection("results").doc("final").get();
   assert.deepEqual(final.get("scoresByUid"),Object.fromEntries(participants.map(uid=>[uid,500])));
+  for(const uid of participants){
+    const view=await games.getMyGameSession(db,{...auth(uid),data:{roomId,sessionId}});
+    const {rawScore,seasonPoints,verdicts}=view.personal.result;
+    assert.equal(rawScore,500);
+    assert.equal(seasonPoints,106);
+    assert.equal(Object.hasOwn(verdicts,view.personal.alias),false);
+    assert.deepEqual(Object.values(verdicts),Array(5).fill(true));
+    assert.equal(JSON.stringify(view.public).includes("verdicts"),false);
+  }
   assert.equal((await ref.get()).get("phase"),"reveal");
   await assert.rejects(send(submit(owner)),e=>e.code==="aborted");
   await Promise.all([1,2].map(()=>games.expireDueGameSessions(db,productionRules,()=>BASE_TIME+200000)));

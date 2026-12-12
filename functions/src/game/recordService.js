@@ -68,7 +68,7 @@ function achievementsAfter(previous,next){
 // settlement is tied to results/final and a create-only ledger in the same
 // transaction: replayed requests cannot pay out points a second time.
 async function prepareSettlement(tx,roomRef,{
-  gameId,sessionId,settlementId,scoreByUid,participants,nowMillis
+  gameId,sessionId,settlementId,scoreByUid,guessesByUid={},participants,nowMillis
 }){
   if(!GAMES.has(gameId)||typeof sessionId!=="string"||
      typeof settlementId!=="string"||!Array.isArray(participants)||
@@ -152,6 +152,7 @@ async function prepareSettlement(tx,roomRef,{
       tx.create(playerRef.collection("games").doc(sessionId),{
         sessionId,gameId,seasonId,rawScore:item.rawScore,
         seasonPoints:item.seasonPoints,
+        ...(gameId==="identity" && Object.hasOwn(guessesByUid,uid)?{verdicts:guessesByUid[uid]}:{}),
         win:item.win,settledAt
       });
     }

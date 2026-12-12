@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.google.firebase.firestore.DocumentSnapshot
@@ -135,7 +136,12 @@ class IdentityGameComposeTest {
             if (failFirstRestore && restoreAttempts == 1) error("Temporary restore failure")
             val personal = if (captured.session.phase == GamePhase.WAITING ||
                 captured.session.phase == GamePhase.READY) null
-            else mapOf("alias" to "고양이", "submitted" to false)
+            else if (captured.session.phase == GamePhase.REVEAL) mapOf(
+                "alias" to "고양이", "submitted" to true, "result" to mapOf(
+                    "rawScore" to 100L, "seasonPoints" to 35L,
+                    "verdicts" to mapOf("토끼" to true, "부엉이" to false, "여우" to false)
+                )
+            ) else mapOf("alias" to "고양이", "submitted" to false)
             return captured to personal
         }
     }
@@ -143,16 +149,22 @@ class IdentityGameComposeTest {
     @Test
     fun ownerCannotCancelAfterReveal() {
         val repo = FakeGameRepo(GamePhase.REVEAL)
+        var recordsOpened = false
         compose.setContent {
             TalkSullaeTheme(darkTheme = true) {
                 OnlineIdentityGameHost(
                     uid = "owner",roomId = roomId,roomName = "실제 친구방",
-                    ownerId = "owner",members = users,onBack = {},repository = repo
+                    ownerId = "owner",members = users,onBack = {},repository = repo,
+                    onRecords = { recordsOpened = true }
                 )
             }
         }
         compose.onNodeWithText("정체 공개").assertExists()
         compose.onNodeWithText("게임 취소").assertDoesNotExist()
+        compose.onNodeWithText("내 점수 100점 · 시즌 +35점").assertExists()
+        compose.onNodeWithText("내 추리 정답 1/3명").assertExists()
+        compose.onNodeWithTag("game-open-records").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(true, recordsOpened) }
     }
 
     @Test
@@ -219,8 +231,12 @@ class IdentityGameComposeTest {
                 compose.onAllNodesWithText("개인 별칭 확인 중…")
                     .fetchSemanticsNodes().isEmpty()
         }
+        compose.onNodeWithTag("round-chat-review").performScrollTo().performClick()
+        compose.onNodeWithText("안녕하세요").assertExists()
+        compose.onNodeWithTag("identity-chat-input").assertDoesNotExist()
+        compose.onNodeWithTag("round-chat-review").performScrollTo().performClick()
         fun select(alias: String, candidate: String) {
-            compose.onNodeWithTag("identity-guess-select-$alias").performClick()
+            compose.onNodeWithTag("identity-guess-select-$alias").performScrollTo().performClick()
             compose.onNodeWithTag("identity-guess-option-$alias-$candidate").performClick()
         }
         select("토끼", "player2")

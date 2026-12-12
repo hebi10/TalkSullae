@@ -432,9 +432,18 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
       if(phase==="reveal" || (phase==="finished" && !session.settlementId)){
         if(session.settlementId)throw new HttpsError("failed-precondition","이미 정산된 게임입니다.");
         const scores=requireScoreResult(moved,participants);
+        const guessesByUid={};
+        if(session.gameId==="identity"){
+          const aliases=Object.fromEntries(participants.map(id=>[assignments[id].alias,id]));
+          for(const id of participants){
+            const matches=submissions[id]?.matches;
+            if(matches)guessesByUid[id]=Object.fromEntries(Object.entries(matches)
+              .map(([alias,target])=>[alias,aliases[alias]===target]));
+          }
+        }
         const settle=await prepareSettlement(tx,roomRef,{
           gameId:session.gameId,sessionId:env.sessionId,settlementId,
-          scoreByUid:scores,participants,nowMillis:timestamp
+          scoreByUid:scores,guessesByUid,participants,nowMillis:timestamp
         });
         extraWrites.push(settle);
         changes.settlementId=settlementId;
@@ -525,10 +534,18 @@ async function getMyGameSession(db,request,rules=productionRules){
     if(personal!==null&&!nonemptyObject(personal)){
       throw new HttpsError("internal","게임 개인 상태가 잘못되었습니다.");
     }
-    if(session.gameId==="identity" && session.phase==="reveal" && personal){
-      const ownVote=await tx.get(sessionRef.collection("privateSubmissions")
-        .doc(submissionId(uid,session.round,"voting")));
-      personal={...personal,submitted:ownVote.exists};
+    if(session.settlementId && ["reveal","finished"].includes(session.phase)){
+      // Only the participant's own score and per-alias verdicts. Neither guesses
+      // nor the identities they selected are included in the shared snapshot.
+      const stats=await tx.get(roomRef.collection("playerStats").doc(uid).collection("games").doc(sessionId));
+      if(stats.exists && stats.get("gameId")===session.gameId){
+        const result={rawScore:stats.get("rawScore"),seasonPoints:stats.get("seasonPoints")};
+        if(session.gameId==="identity"){
+          result.verdicts=stats.get("verdicts")??null;
+          personal={...personal,submitted:result.verdicts!==null};
+        }
+        personal={...personal,result};
+      }
     }
     if(personal!==null && (session.phase==="voting" ||
        (session.gameId==="balance"&&session.phase==="playing"))){
