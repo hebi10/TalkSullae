@@ -23,6 +23,9 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hebi.talksullae.design.ContentCard
+import com.hebi.talksullae.design.SignalLabel
+import com.hebi.talksullae.design.signalRed
+import com.hebi.talksullae.design.spotlightBlue
 import com.hebi.talksullae.design.ChatBubbleWithTime
 import com.hebi.talksullae.game.online.LiarChatMessage
 import java.text.SimpleDateFormat
@@ -116,7 +119,8 @@ internal fun GameDeadlineStatus(seconds: Long) {
 @Composable
 internal fun GamePhasePanel(status: String, remaining: Long?, cacheNotice: String?) {
     ContentCard {
-        Text(status, style = MaterialTheme.typography.titleMedium)
+        SignalLabel(status, if (remaining != null && remaining <= 30) MaterialTheme.colorScheme.signalRed
+            else MaterialTheme.colorScheme.spotlightBlue)
         remaining?.let { GameDeadlineStatus(it) }
         cacheNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
@@ -134,7 +138,7 @@ internal fun GameChoiceAction(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
             contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface

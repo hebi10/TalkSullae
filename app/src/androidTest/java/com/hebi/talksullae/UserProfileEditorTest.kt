@@ -44,6 +44,20 @@ class UserProfileEditorTest {
         assertEquals("고양이", savedAvatar)
     }
 
+    @Test fun nicknameSuggestionStillRequiresAnExplicitSave() {
+        var saved: String? = null
+        compose.setContent {
+            TalkSullaeTheme {
+                UserProfileEditorScreen(current = null, firstSetup = true, saving = false, error = null,
+                    onSave = { nickname, _ -> saved = nickname })
+            }
+        }
+        compose.onNodeWithTag("profile-nickname-suggest").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(null, saved) }
+        compose.onNodeWithTag("profile-save").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { check(com.hebi.talksullae.firebase.NicknamePolicy.isValid(requireNotNull(saved))) }
+    }
+
     @Test fun existingProfileLoadsForEditing() {
         compose.setContent {
             TalkSullaeTheme {

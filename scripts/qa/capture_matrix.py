@@ -217,7 +217,7 @@ def reset_and_open(font_scale):
 def capture_profile(folder, prefix, scale, records, size):
     reset_and_open(scale)
     screenshot(folder, prefix + "_dark_welcome", records, size)
-    tap_label("시작하기")
+    tap_label("게임 시작하기")
     screenshot(folder, prefix + "_dark_onboarding", records, size)
     tap_label("데모로 시작")
     screenshot(folder, prefix + "_dark_rooms", records, size)

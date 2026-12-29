@@ -19,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import com.hebi.talksullae.design.SignalLabel
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -137,9 +139,18 @@ internal fun MyCareerSection(uid: String, repository: CareerRepository? = null) 
                     val plays = game?.plays ?: 0L
                     val wins = game?.wins ?: 0L
                     val rate = if (plays == 0L) "기록 없음" else "${((wins.toDouble() / plays) * 100).toInt().coerceIn(0,100)}% 승률"
-                    Row(Modifier.fillMaxWidth().padding(vertical=4.dp), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text(label, Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-                        Text("${plays}경기 · ${wins}승 · $rate",style=MaterialTheme.typography.bodySmall)
+                    val summary = "${plays}경기 · ${wins}승 · $rate"
+                    if (LocalDensity.current.fontScale >= 1.5f) {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text(label, style = MaterialTheme.typography.titleSmall)
+                            Text(summary, style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(summary, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -150,7 +161,9 @@ internal fun MyCareerSection(uid: String, repository: CareerRepository? = null) 
                     val labels = mapOf("first_game" to "첫 게임 완료", "games_10" to "10경기 참가",
                         "wins_5" to "5승 달성", "streak_3" to "3연승", "streak_5" to "5연승",
                         "liar_wins_5" to "라이어 5승", "identity_wins_10" to "정체 추리 10승")
-                    career.achievements.mapNotNull { labels[it] }.forEach { Text(it) }
+                    career.achievements.mapNotNull { labels[it] }.forEach { achievement ->
+                        SignalLabel(achievement, MaterialTheme.colorScheme.tertiary)
+                    }
                 }
             }
             Text("참여 중인 방 " + career.roomCount + "개 · 조회한 기록 방 " + career.recordedRoomCount + "개",

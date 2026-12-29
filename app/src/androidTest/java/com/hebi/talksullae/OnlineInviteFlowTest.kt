@@ -1,5 +1,9 @@
 package com.hebi.talksullae
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.hebi.talksullae.ui.entry.WelcomeScreen
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -100,6 +104,55 @@ class OnlineInviteFlowTest {
         override suspend fun leaveRoom(roomId: String) = Unit
     }
 
+    @Test
+    fun welcomeSeparatesStartAndInviteAtLargeFontScale() {
+        var start = 0
+        var invite = 0
+        compose.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(density, 2f)
+            ) {
+                TalkSullaeTheme(darkTheme = false) {
+                    WelcomeScreen(true, { start++ }, { invite++ }, false)
+                }
+            }
+        }
+        compose.onNodeWithText("초대 코드로 입장").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(0, start) }
+        compose.onNodeWithText("게임 시작하기").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(1, invite)
+            assertEquals(1, start)
+        }
+    }
+
+    @Test fun codeEntryAfterLoginOpensOnlyOneFormAndNeverAutoJoins() {
+        val repo = PreviewRepository()
+        var handled = 0
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineRoomsHost(
+                    uid = "code-entry", accountName = "민지", accountAvatar = "부엉이",
+                    onClose = {}, onSignOut = {}, repository = repo,
+                    openCodeEntry = true, onCodeEntryOpened = { handled++ }
+                )
+            }
+        }
+        compose.onNodeWithTag("online-join-code").assertExists()
+        compose.onNodeWithTag("online-create-toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("online-join-code").assertDoesNotExist()
+        compose.onNodeWithTag("online-room-name").assertExists()
+        compose.onNodeWithTag("online-join-toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("online-room-name").assertDoesNotExist()
+        compose.onNodeWithTag("online-join-code").assertExists()
+        compose.runOnIdle {
+            assertEquals(1, handled)
+            assertEquals(0, repo.previewCalls)
+            assertEquals(0, repo.acceptedCalls)
+        }
+    }
+
     @Test fun pendingInviteWaitsForListRetryInsteadOfHidingAccessFailure() {
         val repo = PreviewRepository().apply { failNextList = true }
         val code = "a".repeat(20) + "." + "B".repeat(43)
@@ -134,6 +187,7 @@ class OnlineInviteFlowTest {
             }
         }
         val text = requireNotNull(InviteLinkCodec.shareMessage("친구 게임방", code, false))
+        compose.onNodeWithTag("online-join-toggle").performScrollTo().performClick()
         compose.onNodeWithTag("online-join-code").performScrollTo().performTextInput(text)
         compose.onNodeWithTag("online-join-submit").performScrollTo().performClick()
         compose.onNodeWithTag("live-invite-confirm").assertExists()
@@ -144,6 +198,8 @@ class OnlineInviteFlowTest {
         }
         compose.onNodeWithTag("live-invite-confirm").performClick()
         compose.onNodeWithText("가입 요청이 접수됐습니다. 방장의 승인을 기다립니다.").assertExists()
+        compose.onNodeWithTag("online-join-code").assertDoesNotExist()
+        compose.onNodeWithTag("online-join-toggle").performScrollTo().performClick()
         compose.onNodeWithTag("online-join-code").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
         )
@@ -163,11 +219,14 @@ class OnlineInviteFlowTest {
         }
         val old = "친구 게임방 톡술래 초대\ntalksullae://invite?code=$code\n\n초대 코드: $code\n" +
             "앱 설치 후 링크를 다시 열거나 초대 코드를 입력해 주세요."
+        compose.onNodeWithTag("online-join-toggle").performScrollTo().performClick()
         compose.onNodeWithTag("online-join-code").performScrollTo().performTextInput(old)
         compose.onNodeWithTag("online-join-submit").performScrollTo().performClick()
         compose.onNodeWithTag("live-invite-confirm").assertExists()
         compose.onNodeWithText("취소").performClick()
         compose.onNodeWithTag("live-invite-confirm").assertDoesNotExist()
+        compose.onNodeWithTag("online-join-code").assertDoesNotExist()
+        compose.onNodeWithTag("online-join-toggle").performScrollTo().performClick()
         compose.onNodeWithTag("online-join-code").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
         )

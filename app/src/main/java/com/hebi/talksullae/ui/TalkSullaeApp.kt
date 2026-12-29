@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,11 +36,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
@@ -58,6 +55,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import com.hebi.talksullae.design.LobbyActions
+import com.hebi.talksullae.design.LobbyHeading
+import com.hebi.talksullae.design.MaskAvatar
+import com.hebi.talksullae.design.spotlightBlue
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -223,9 +225,13 @@ fun TalkSullaeApp(
         reportModel?.accountChanged(reportGoogleUid)
     }
     var mainTab by rememberSaveable { mutableStateOf("rooms") }
+    // Keep only the user's intent through login, notices and profile setup, never an invite code.
+    var openCodeEntry by rememberSaveable { mutableStateOf(false) }
+    var previewAvatar by rememberSaveable { mutableStateOf("부엉이") }
     LaunchedEffect(incomingInviteCode, incomingInviteDeliveryId,
         signedUser?.uid, onlineProfile?.nickname) {
         if (incomingInviteCode != null) {
+            openCodeEntry = false
             if (signedUser == null && configured) {
                 route = Onboarding
             } else if (signedUser != null && onlineProfile != null) {
@@ -337,7 +343,7 @@ fun TalkSullaeApp(
     }
     val goBack: () -> Unit = {
         when (route) {
-            Onboarding -> route = Welcome
+            Onboarding -> { openCodeEntry = false; route = Welcome }
             ProfileEditor -> {
                 profileRequestVersions.invalidateSave()
                 profileSaving = false
@@ -378,7 +384,8 @@ fun TalkSullaeApp(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (!(route == Main && signedUser != null && onlineProfile != null && !profileLoading)) AppTopBar(
+                if (route != Welcome && !(route == Main && (allowDemo ||
+                    (signedUser != null && onlineProfile != null && !profileLoading)))) AppTopBar(
                     title = when (route) {
                         Welcome -> "톡술래"
                         Onboarding -> if (allowDemo) "닉네임 · 아바타" else "로그인"
@@ -550,11 +557,21 @@ fun TalkSullaeApp(
                     Welcome -> WelcomeScreen(
                         onlineConfigured = configured && activity != null,
                         allowPreview = allowDemo,
-                        onContinue = { pendingInvitePreview = false; route = Onboarding },
-                        onInvitePreview = { pendingInvitePreview = true; route = Onboarding }
+                        onContinue = {
+                            pendingInvitePreview = false
+                            openCodeEntry = false
+                            route = Onboarding
+                        },
+                        onInvitePreview = {
+                            pendingInvitePreview = allowDemo
+                            openCodeEntry = !allowDemo
+                            route = Onboarding
+                        }
                     )
                     Onboarding -> OnboardingScreen(
                         allowDemo = allowDemo,
+                        joiningByCode = openCodeEntry,
+                        onPreviewAvatar = { previewAvatar = it },
                         onContinueDemo = {
                             previewNickname = it
                             if (pendingInvitePreview && demo != null) {
@@ -592,6 +609,10 @@ fun TalkSullaeApp(
                             "rooms", "records" -> OnlineRoomsHost(
                                 uid = requireNotNull(signedUser).uid,
                                 accountName = requireNotNull(onlineProfile).nickname,
+                                accountAvatar = requireNotNull(onlineProfile).avatar,
+                                openCodeEntry = openCodeEntry && mainTab == "rooms" &&
+                                    incomingInviteCode == null && incomingNotification == null,
+                                onCodeEntryOpened = { openCodeEntry = false },
                                 onClose = { onlineDepth = false; mainTab = "rooms" },
                                 onSignOut = {
                                     if (activity != null) {
@@ -635,6 +656,7 @@ fun TalkSullaeApp(
                         when (mainTab) {
                             "rooms" -> RoomsScreen(
                                 rooms = previewRooms,
+                                avatar = previewAvatar,
                                 openRoom = openRoom,
                                 onCreate = { route = Create },
                                 onOpenOnline = if (signedUser != null) ({ route = Online }) else null,
@@ -650,6 +672,7 @@ fun TalkSullaeApp(
                                 onThemeChange = { isDark = it },
                                 onSettings = { route = Settings },
                                 nickname = onlineProfile?.nickname ?: previewNickname,
+                                previewAvatar = previewAvatar,
                                 actualProfile = if (signedUser != null) onlineProfile else null,
                                 onEditProfile = if (signedUser != null && onlineProfile != null) ({
                                     profileRequestVersions.invalidateSave()
@@ -812,13 +835,19 @@ internal fun MainNavigation(current: String, onSelect: (String) -> Unit) {
         NavItem("records", "기록", Icons.Default.EmojiEvents),
         NavItem("profile", "마이", Icons.Default.Person)
     )
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+    val colors = MaterialTheme.colorScheme
+    NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
         tabs.forEach { tab ->
             NavigationBarItem(
                 selected = current == tab.id,
                 onClick = { onSelect(tab.id) },
                 icon = { Icon(tab.icon, contentDescription = null) },
-                label = { Text(tab.title) },
+                label = { Text(tab.title, fontWeight = if (current == tab.id) FontWeight.Bold else FontWeight.Medium) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Color.White, selectedTextColor = colors.onSurface,
+                    indicatorColor = colors.spotlightBlue,
+                    unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant
+                ),
                 alwaysShowLabel = true,
                 modifier = Modifier.testTag("main-tab-${tab.id}")
             )
@@ -948,6 +977,7 @@ private fun RoomTab(
 @Composable
 private fun RoomsScreen(
     rooms: List<RoomPreview>,
+    avatar: String,
     openRoom: (String) -> Unit,
     onCreate: () -> Unit,
     onOpenOnline: (() -> Unit)? = null,
@@ -960,15 +990,11 @@ private fun RoomsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("다시 만나서 반가워요", style = MaterialTheme.typography.headlineSmall)
-            Text(
-                "친구들과 계속 이어지는 모임",
-                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            PreviewNotice("아래 목록은 로컬 데모 방입니다. 로그인한 계정의 온라인 방은 별도로 관리합니다.")
-            if (onOpenOnline != null) {
+            LobbyHeading(avatar, Modifier.fillMaxWidth())
+        }
+        item { LobbyActions(onCreate, onInvitePreview, preview = true) }
+        if (onOpenOnline != null) {
+            item {
                 PrimaryAction(
                     "내 온라인 방 관리 (Firebase)",
                     onClick = onOpenOnline,
@@ -976,7 +1002,7 @@ private fun RoomsScreen(
                 )
             }
         }
-        item { SectionTitle("참여 중인 데모 방") }
+        item { SectionTitle("열려 있는 아지트") }
         when (mode) {
             RoomPreviewMode.LOADING -> item {
                 Column(
@@ -998,35 +1024,13 @@ private fun RoomsScreen(
                     }
                 }
                 items(rooms, key = { it.id }) { room ->
-                    RoomCard(room, onOpen = { openRoom(room.id) })
+                    RoomCard(room, onOpen = { openRoom(room.id) }, myAvatar = avatar)
                 }
             }
-        }
-        item {
-            ContentCard(modifier = Modifier.testTag("rooms-create").clickable(role = Role.Button, onClick = onCreate)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(22.dp)) }
-                    Text("새 방 만들기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ChevronRight, contentDescription = null)
-                }
-            }
-        }
-        item {
-            TextButton(
-                onClick = onInvitePreview,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .testTag("rooms-join-preview")
-            ) { Text("초대받은 화면 보기") }
         }
         item {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Text("목록 상태 체험", modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            Text("테스트용 미리보기", modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1203,28 +1207,32 @@ internal fun ProfileScreen(
     actualProfile: UserProfile? = null,
     actualUid: String? = null,
     onEditProfile: (() -> Unit)? = null,
-    careerRepository: com.hebi.talksullae.firebase.CareerRepository? = null
+    careerRepository: com.hebi.talksullae.firebase.CareerRepository? = null,
+    previewAvatar: String? = null
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (actualProfile == null) PreviewNotice()
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("마이", Modifier.weight(1f), style=MaterialTheme.typography.titleLarge)
-            TextButton(onClick=onSettings, modifier=Modifier.testTag("profile-settings-open")) { Text("설정") }
+            Text("마이", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            TextButton(onClick = onSettings, modifier = Modifier.testTag("profile-settings-open")) { Text("설정") }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            com.hebi.talksullae.design.ProfileAvatar(actualProfile?.avatar, Modifier.size(56.dp))
-            Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(if (actualProfile != null) nickname else "$nickname · 데모 미리보기",
-                    style = MaterialTheme.typography.titleMedium)
-                if (onEditProfile != null) {
-                    TextButton(onClick = onEditProfile,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("profile-edit-open")) { Text("프로필 편집") }
-                } else if (actualProfile == null) {
-                    Text("로그인 및 개인 통계는 연결 전입니다.", style = MaterialTheme.typography.bodySmall)
+        ContentCard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                MaskAvatar(actualProfile?.avatar ?: previewAvatar, 60.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(nickname, style = MaterialTheme.typography.titleLarge)
+                    val avatar = actualProfile?.avatar ?: previewAvatar
+                    if (avatar != null) Text(avatar, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                    if (onEditProfile != null) {
+                        TextButton(onClick = onEditProfile, modifier = Modifier.heightIn(min = 48.dp)
+                            .testTag("profile-edit-open")) { Text("프로필 편집") }
+                    } else if (actualProfile == null) {
+                        Text("테스트용 미리보기", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }

@@ -152,12 +152,16 @@ class DesignScreensCaptureTest {
         compose.waitForIdle()
         DesignCaptureIO.save(name)
     }
-    private inner class Rooms(private val pendingOnly:Boolean=false) : OnlineRoomsRepository {
+    private inner class Rooms(private val pendingOnly:Boolean=false, private val lobby:Boolean=false) : OnlineRoomsRepository {
         private var current=room
         private var callback:((CloudRoom?)->Unit)?=null
         override fun watchMyRooms(uid:String,onResult:(List<CloudRoomIndex>)->Unit,onError: (RoomReadError) -> Unit):ListenerRegistration {
             val now=System.currentTimeMillis()
             onResult(if(pendingOnly)listOf(CloudRoomIndex(roomId,room.name,"pending"))
+                else if (lobby) listOf(
+                    CloudRoomIndex(roomId,room.name,"active",now,2,now-120000,"고양이",6,true),
+                    CloudRoomIndex("b".repeat(20),"동네 친구들","active",now,0,now-3600000,"토끼",5,false)
+                )
                 else listOf(CloudRoomIndex(roomId,room.name,"active",now,3,now-120000,"고양이",4,false),
                     CloudRoomIndex("b".repeat(20),"대학 동기","pending")))
             return ListenerRegistration {}
@@ -197,11 +201,11 @@ class DesignScreensCaptureTest {
         override suspend fun markRead(roomId:String,messageId:String)=true
     }
     private fun mountRooms(pending:Boolean=false,invite:Boolean=false,showMainNav:Boolean=false) {
-        val repo=Rooms(pending)
+        val repo=Rooms(pending, lobby=showMainNav)
         mount(if(showMainNav)"" else "톡술래",mainTab=if(showMainNav)"rooms" else null) {
             OnlineRoomsHost("owner","민지",{},{},repo,chatRepository=Chat(),
                 incomingInviteCode=if(invite)code else null,incomingInviteDeliveryId=if(invite)1L else 0L,
-                showClose=!showMainNav)
+                showClose=!showMainNav, accountAvatar="부엉이")
         }
     }
     private fun enterManagement() {
@@ -214,7 +218,7 @@ class DesignScreensCaptureTest {
         tag("room-edit-open")
     }
     @Test fun d01Welcome(){
-        mount("톡술래"){WelcomeScreen(true,{},{},allowPreview=false)}
+        mount(""){WelcomeScreen(true,{},{},allowPreview=false)}
         capture("D01_welcome",tag("welcome-start"),true)
     }
     @Test fun d02Login(){
