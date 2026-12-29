@@ -294,3 +294,21 @@ test("a kick keeps a playable lobby, invalidates old intent and a day of inactiv
   assert.equal((await room.ref.get()).get("activeGameSessionId"),null);
   assert.equal((await ref.collection("results").get()).size,0);
 });
+
+test("only the host can change the count before play and every player must reconfirm",async()=>{
+  const room=await makeRoom();
+  const {roomId,owner,participants}=room;
+  const {sessionId}=await create(room,"identity");
+  const act=(uid,rev,kind,data)=>action(roomId,sessionId,"identity",uid,rev,kind,data);
+  for(const [i,id] of participants.slice(1).entries())await act(id,i,"join");
+  for(const [i,id] of participants.entries())await act(id,3+i,"set_ready",{ready:true});
+  await assert.rejects(act(participants[1],7,"set_game_count",{gameCount:3}),e=>e.code==="permission-denied");
+  const updated=await act(owner,7,"set_game_count",{gameCount:3});
+  assert.equal(updated.phase,"waiting");
+  const {public:view}=await games.getMyGameSession(db,{...auth(owner),data:{roomId,sessionId}});
+  assert.equal(view.gameNumber,1);
+  assert.equal(view.gameCount,3);
+  assert.ok(Object.values(view.participants).every(p=>!p.ready));
+  await assert.rejects(act(owner,7,"set_ready",{ready:true}),e=>e.code==="aborted");
+  await assert.rejects(act(owner,8,"start"),e=>e.code==="failed-precondition");
+});

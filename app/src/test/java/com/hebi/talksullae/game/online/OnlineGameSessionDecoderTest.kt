@@ -82,6 +82,15 @@ class OnlineGameSessionDecoderTest {
     }
 
     @Test
+    fun rejectsInvalidMatchProgressWithoutTreatingItAsOneGame() {
+        for (fields in listOf(
+            mapOf("gameCount" to 0L), mapOf("gameCount" to 6L),
+            mapOf("gameCount" to 2.5), mapOf("gameCount" to "3"),
+            mapOf("gameNumber" to 0L), mapOf("gameNumber" to 3L, "gameCount" to 2L)
+        )) assertNull(OnlineGameSessionDecoder.decode(roomId, sessionId, valid() + fields))
+    }
+
+    @Test
     fun unknownProtocolOrPhaseIsNotDowngradedToPlaying() {
         assertNull(OnlineGameSessionDecoder.decode(roomId, sessionId, valid() + ("schemaVersion" to 2L)))
         assertNull(OnlineGameSessionDecoder.decode(roomId, sessionId, valid() + ("phase" to "admin")))

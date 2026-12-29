@@ -1,6 +1,9 @@
 package com.hebi.talksullae
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
+import com.hebi.talksullae.firebase.CloudMember
+import com.hebi.talksullae.game.core.GamePhase
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +59,25 @@ class LiveRoomSectionsTest {
         compose.onNodeWithTag("live-game-card-identity").assertExists()
         compose.onNodeWithTag("live-room-tab-members").assertIsDisplayed().performClick()
         assertEquals("members",selected)
+    }
+
+    @Test fun activeLobbyShowsReadinessAndOneWayBackToThatGame() {
+        var opened = ""
+        val room = CloudRoom("b".repeat(20),"친구 방","","owner",4,0,true,
+            activeGameSessionId = "c".repeat(64))
+        val people = listOf("owner","b","c","d").map { CloudMember(it, it, "active") }
+        val games = CaptureGameRepository(room.id, people, "liar", GamePhase.WAITING)
+        compose.setContent {
+            TalkSullaeTheme(darkTheme = true) {
+                OnlineRoomWorkspace(room, "games", {}, {}) {
+                    OnlineGameCatalog(room, { opened = it }, { error("Duplicate game action") }, games)
+                }
+            }
+        }
+        compose.onNodeWithText("참가 4명 · 준비 1/4명").assertIsDisplayed()
+        compose.onNodeWithTag("live-game-liar").assertDoesNotExist()
+        compose.onNodeWithTag("active-game-resume").performScrollTo().performClick()
+        assertEquals("liar", opened)
     }
 
     @Test fun actualWindowUsesMatchingOnlineWorkspaceLayout() {
