@@ -128,6 +128,13 @@ internal fun OnlineRoomWorkspace(
     }
 }
 
+internal fun gameIcon(gameId: String) = when (gameId) {
+    "identity" -> Icons.Default.Search
+    "liar" -> Icons.Default.VisibilityOff
+    "forbidden" -> Icons.Default.Block
+    else -> Icons.Default.Balance
+}
+
 @Composable
 internal fun OnlineGameCatalog(
     room: CloudRoom, onResume: (String) -> Unit, onOpen: (String) -> Unit,
@@ -135,37 +142,45 @@ internal fun OnlineGameCatalog(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("live-game-list"), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("게임 선택", style=MaterialTheme.typography.titleLarge)
-        Text("방 멤버 ${room.memberCount}명 · 시작하려면 대기실 참가자가 모두 준비해야 합니다.", style=MaterialTheme.typography.bodySmall,
-            color=MaterialTheme.colorScheme.onSurfaceVariant)
-        room.activeGameSessionId?.let { ActiveRoomGameBanner(room.id, it, onResume, repository) }
-        gamesForRoom(room.memberCount).forEach { game ->
-            ContentCard(Modifier.testTag("live-game-card-${game.id}")) {
-                Row(horizontalArrangement=Arrangement.spacedBy(12.dp), verticalAlignment=Alignment.Top) {
-                    Icon(when(game.id) {
-                        "identity" -> Icons.Default.Search
-                        "liar" -> Icons.Default.VisibilityOff
-                        "forbidden" -> Icons.Default.Block
-                        else -> Icons.Default.Balance
-                    }, contentDescription=null, modifier=Modifier.size(32.dp))
-                    Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        Text(game.name,style=MaterialTheme.typography.titleMedium)
-                        Text(game.rules,style=MaterialTheme.typography.bodyMedium)
-                    }
+        val active = room.activeGameSessionId
+        if (active == null) {
+            RoomGameChoices(room, onOpen, null)
+        } else {
+            ActiveRoomGameBanner(room.id, active, onResume, repository) { current ->
+                RoomGameChoices(room, onOpen, current)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoomGameChoices(room: CloudRoom, onOpen: (String) -> Unit, current: String?) {
+    Text(if (current == null) "게임 선택" else "다른 게임 둘러보기", style=MaterialTheme.typography.titleLarge)
+    Text(if (current == null) "방 멤버 ${room.memberCount}명 · 모두 준비하면 방장이 시작할 수 있어요."
+        else "지금 열린 게임이 끝나면 다른 게임을 열 수 있어요.", style=MaterialTheme.typography.bodySmall,
+        color=MaterialTheme.colorScheme.onSurfaceVariant)
+    gamesForRoom(room.memberCount).filterNot { it.id == current }.forEach { game ->
+        ContentCard(Modifier.testTag("live-game-card-${game.id}")) {
+            Row(horizontalArrangement=Arrangement.spacedBy(12.dp), verticalAlignment=Alignment.Top) {
+                Icon(gameIcon(game.id), contentDescription=null, modifier=Modifier.size(32.dp),
+                    tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(game.name,style=MaterialTheme.typography.titleMedium)
+                    Text(game.rules,style=MaterialTheme.typography.bodyMedium)
                 }
-                GameRulesButton(game)
-                val missingMembers = game.minimumPlayers - room.memberCount
-                if (missingMembers > 0) {
-                    Text("시작하려면 방 멤버가 ${missingMembers}명 더 필요합니다.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("${game.players} · ${game.duration}",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,
-                        color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    com.hebi.talksullae.design.PrimaryAction("게임 열기", onClick={onOpen(game.id)},
-                        modifier=Modifier.testTag("live-game-${game.id}"))
-                }
+            }
+            GameRulesButton(game)
+            val missingMembers = game.minimumPlayers - room.memberCount
+            if (missingMembers > 0) {
+                Text("시작하려면 방 멤버가 ${missingMembers}명 더 필요합니다.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("${game.players} · ${game.duration}",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,
+                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if (current == null) com.hebi.talksullae.design.PrimaryAction("게임 열기", onClick={onOpen(game.id)},
+                    modifier=Modifier.testTag("live-game-${game.id}"))
             }
         }
     }

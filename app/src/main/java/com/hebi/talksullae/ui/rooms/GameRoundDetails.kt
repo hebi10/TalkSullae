@@ -42,6 +42,7 @@ internal fun GameRulesButton(game: OnlineGameInfo) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${game.players} · ${game.duration}", style = MaterialTheme.typography.labelLarge)
                 Text(roundInstructions(game.id))
+                Text("방장이 1~5판을 정해요. 첫 판에 참가한 멤버가 매 판 다시 준비하고, 각 판의 게임 점수를 합산해 최종 순위를 정해요. 동점은 공동 순위예요.")
                 Text("시즌 점수는 참가 점수 5점에 게임 점수를 100점 만점으로 환산해 더합니다. 승리하면 10점을 더 받습니다.")
             }
         },

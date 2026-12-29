@@ -92,12 +92,16 @@ internal fun OnlineForbiddenGameHost(
     }
     val remaining=deadline?.let{max(0L,(it-nowMillis+999L)/1000L)}
     RequestDueGameAdvance(repo, state.session, uid, remaining)
+    val pageScroll = rememberScrollState()
+    LaunchedEffect(snap?.session?.sessionId, phase) {
+        if (phase == GamePhase.FINISHED || phase == GamePhase.WAITING) pageScroll.scrollTo(0)
+    }
     GameChatImeWindow()
     // Apply system and IME insets to the viewport, not to the scroll content.
     Box(Modifier.fillMaxSize().safeDrawingPadding().clipToBounds()
         .testTag("forbidden-game-viewport")) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().verticalScroll(pageScroll)
                 .padding(horizontal=16.dp,vertical=12.dp)
                 .testTag("forbidden-game-host"),
             verticalArrangement=Arrangement.spacedBy(12.dp)
@@ -107,7 +111,7 @@ internal fun OnlineForbiddenGameHost(
                     style=MaterialTheme.typography.titleLarge)
                 TextButton(onClick=onBack){Text("게임 목록")}
             }
-            Text("3~10명이 다른 친구의 금지어를 유도합니다. 본인 금지어는 공개되지 않습니다.")
+            if (phase == null) Text("3~10명이 다른 친구의 금지어를 유도합니다. 본인 금지어는 공개되지 않습니다.")
             HorizontalDivider()
             if(state.loading)CircularProgressIndicator()
             state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
@@ -140,12 +144,15 @@ internal fun OnlineForbiddenGameHost(
                     modifier=Modifier.fillMaxWidth()){Text("게임 다시 확인")}
             }
             if(snap!=null){
-                GamePhasePanel(
-                    "상태: ${gamePhaseLabel(phase)} · 라운드 ${snap.session.round}",
+                if (phase != GamePhase.FINISHED) GamePhasePanel(
+                    "${gamePhaseLabel(phase)} · ${snap.gameProgress}",
                     remaining,
                     if (snap.fromCache) "저장된 상태입니다. 서버 동기화를 확인해 주세요." else null
                 )
                 if(phase==GamePhase.WAITING||phase==GamePhase.READY){
+                    GameCountPicker(snap, owner = uid == ownerId, enabled = !state.busy && state.pendingAction == null) {
+                        vm.action("set_game_count", mapOf("gameCount" to it))
+                    }
                     Text("참가 ${snap.participants.size}명 · 최소 3명, 최대 10명")
                     Text("참가·준비 변경 없이 24시간이 지나면 대기실이 닫힙니다.", style = MaterialTheme.typography.bodySmall)
                     Text(lobbyReadinessLabel(snap.participants.size, snap.participants.count { it.ready }, 3, phase, snap.fromCache),
@@ -156,7 +163,9 @@ internal fun OnlineForbiddenGameHost(
                             Text(if(player.ready)"준비 완료" else "준비 중")
                         }
                     }
-                    if(!participant){
+                    if (!participant && snap.gameNumber > 1) {
+                        Text("첫 판에 참가한 멤버만 이어서 플레이할 수 있어요.")
+                    } else if (!participant) {
                         PrimaryAction("참가",onClick={vm.action("join")},
                             enabled=!state.busy&&state.pendingAction==null,
                             modifier=Modifier.fillMaxWidth().testTag("forbidden-join"))
@@ -232,6 +241,7 @@ internal fun OnlineForbiddenGameHost(
                     }
                 }
                 if(phase==GamePhase.REVEAL||phase==GamePhase.FINISHED){
+                    MatchStandings(snap, state.personal, uid, members, state.personalLoading, vm::retryPersonal)
                     MyRoundResult(state.personal, onRecords)
                     ContentCard {
                         Text("금지어 결과",style=MaterialTheme.typography.titleMedium)
@@ -242,7 +252,11 @@ internal fun OnlineForbiddenGameHost(
                     }
                 }
                 if (phase == GamePhase.FINISHED) {
-                    PrimaryAction("게임 목록으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                    if (uid == ownerId && roomActiveSessionId == null) {
+                        PrimaryAction("새 게임 만들기", onClick = vm::create, enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth().testTag("forbidden-create-next"))
+                    }
+                    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("게임 목록으로 돌아가기") }
                 }
                 if(phase==GamePhase.CANCELLED)Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
                 if(uid==ownerId&&phase!=GamePhase.REVEAL&&phase!=GamePhase.FINISHED&&phase!=GamePhase.CANCELLED){

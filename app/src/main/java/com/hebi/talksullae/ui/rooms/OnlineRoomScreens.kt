@@ -309,7 +309,7 @@ internal fun OnlineRoomsHost(
                     room.activeGameSessionId?.let { sessionId ->
                         ActiveRoomGameBanner(
                             roomId = room.id, sessionId = sessionId,
-                            onResume = resumeGame, repository = gameRepository
+                            onResume = resumeGame, repository = gameRepository, compact = true
                         )
                     }
                     if (isOwner && room.memberCount == 1) {

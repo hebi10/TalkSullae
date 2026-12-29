@@ -24,7 +24,10 @@ internal class CaptureGameRepository(
     private val role: String = "citizen",
     private val guess: Boolean = false,
     private val eliminated: Boolean = false,
-    private val submitted: Boolean = false
+    private val submitted: Boolean = false,
+    private val gameNumber: Int = 1,
+    private val gameCount: Int = 1,
+    private val totals: List<Int>? = null
 ):OnlineGameSessionRepository {
     private val sessionId="c".repeat(64)
     private val deadline=System.currentTimeMillis()+180000L
@@ -49,7 +52,7 @@ internal class CaptureGameRepository(
             session=GameSessionView(roomId,sessionId,id,1,phase,1L,1,if(terminal)null else deadline),
             mode=GameMode.REALTIME,
             participants=people.map{GameLobbyPlayer(it.uid,phase!=GamePhase.WAITING||it.uid=="owner")},
-            publicState=public,fromCache=false)
+            publicState=public,fromCache=false,gameNumber=gameNumber,gameCount=gameCount)
     }
     override fun watchSession(roomId:String,sessionId:String,onResult:(OnlineGameSnapshot?)->Unit,onError: (GameReadError)->Unit):ListenerRegistration {
         onResult(snapshot());return ListenerRegistration {}
@@ -75,7 +78,16 @@ internal class CaptureGameRepository(
     override suspend fun createSession(roomId:String,gameId:String,mode:String,requestId:String)=sessionId
     override suspend fun submitAction(roomId:String,sessionId:String,gameId:String,rulesVersion:Int,revision:Long,requestId:String,action:Map<String,Any>)=revision+1
     override suspend fun restoreMySession(roomId:String,sessionId:String):Pair<OnlineGameSnapshot,Map<*,*>?> =
-        snapshot() to when(id){
+        snapshot() to if (totals != null && phase == GamePhase.FINISHED) {
+            require(totals.size == people.size)
+            val result = mapOf(
+                "totalScores" to people.map { it.uid }.zip(totals).toMap(),
+                "rawScore" to when (id) { "identity" -> 300; "forbidden" -> 100; else -> 120 },
+                "seasonPoints" to if (id == "identity") 106 else 115
+            )
+            mapOf("result" to if (id == "identity") result + ("verdicts" to
+                mapOf("토끼" to true, "부엉이" to true, "여우" to true)) else result)
+        } else when(id){
             "identity"->if(phase==GamePhase.FINISHED || phase==GamePhase.REVEAL)
                 mapOf("submitted" to true,"result" to mapOf(
                     "rawScore" to 300,"seasonPoints" to 106,

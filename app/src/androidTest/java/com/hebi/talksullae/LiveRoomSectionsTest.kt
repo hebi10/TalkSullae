@@ -2,6 +2,10 @@ package com.hebi.talksullae
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
+import com.hebi.talksullae.ui.rooms.OnlineBalanceGameHost
 import com.hebi.talksullae.firebase.CloudMember
 import com.hebi.talksullae.game.core.GamePhase
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -74,10 +78,42 @@ class LiveRoomSectionsTest {
                 }
             }
         }
+        compose.waitUntil(6000) { compose.onAllNodesWithTag("active-game-resume").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("참가 4명 · 준비 1/4명").assertIsDisplayed()
         compose.onNodeWithTag("live-game-liar").assertDoesNotExist()
         compose.onNodeWithTag("active-game-resume").performScrollTo().performClick()
         assertEquals("liar", opened)
+    }
+
+    @Test fun twoPlayersShareFirstPlaceWithoutAThirdOrAnEarlyTrophy() {
+        val roomId = "b".repeat(20)
+        val people = listOf(CloudMember("owner","도윤","active"), CloudMember("b","민지","active"))
+        val games = CaptureGameRepository(roomId, people, "balance", GamePhase.FINISHED,
+            gameNumber = 2, gameCount = 3, totals = listOf(140, 140))
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineBalanceGameHost("b", roomId, "친구 방", "owner", people, {}, games)
+            }
+        }
+        compose.waitUntil(6000) { compose.onAllNodesWithTag("match-interim").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("match-final").assertDoesNotExist()
+        compose.onAllNodesWithText("공동 1위").assertCountEquals(2)
+        compose.onNodeWithText("3위").assertDoesNotExist()
+        compose.onNodeWithTag("balance-create-next").assertDoesNotExist()
+    }
+
+    @Test fun guestSeesTheSelectedCountWithoutOwnerControls() {
+        val roomId = "a".repeat(20)
+        val people = listOf(CloudMember("owner","도윤","active"), CloudMember("b","민지","active"))
+        val games = CaptureGameRepository(roomId, people, "balance", GamePhase.WAITING, gameCount = 5)
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineBalanceGameHost("b", roomId, "친구 방", "owner", people, {}, games)
+            }
+        }
+        compose.waitUntil(6000) { compose.onAllNodesWithTag("balance-ready").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("게임 횟수 · 1/5판").assertExists()
+        compose.onNodeWithTag("game-count-1").assertDoesNotExist()
     }
 
     @Test fun actualWindowUsesMatchingOnlineWorkspaceLayout() {

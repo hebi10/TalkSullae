@@ -100,6 +100,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
         viewModelScope.launch {
             try {
                 val active = repository.findActiveSession(room)
+                    ?: repository.findRecentCompletedSession(room, "identity")
                 if(generation != sessionGeneration || connection != connectionGeneration || roomId != room) return@launch
                 if(active == null){
                     unbind()
@@ -369,7 +370,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
         val connection = connectionGeneration
         if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
-        if(mutable.value.busy || mutable.value.session != null ||
+        if(mutable.value.busy || mutable.value.session?.session?.phase?.isTerminal == false ||
             mutable.value.otherGameActive) return
         val generation = sessionGeneration
         mutable.update { it.copy(busy = true, error = null) }
