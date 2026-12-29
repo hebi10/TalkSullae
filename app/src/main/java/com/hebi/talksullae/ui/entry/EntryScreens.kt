@@ -39,6 +39,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,8 +70,8 @@ fun WelcomeScreen(onlineConfigured: Boolean, onContinue: () -> Unit, onInvitePre
             center = androidx.compose.ui.geometry.Offset(0f, 0f)
         ))
     ) {
-        val compact = maxHeight < 700.dp
         val large = LocalDensity.current.fontScale >= 1.5f
+        val compact = maxHeight < 700.dp || large
         val viewport = maxHeight
         Column(
             modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 520.dp).fillMaxWidth()
@@ -150,7 +152,7 @@ private fun SampleMessage(name: String, message: String, outgoing: Boolean) {
                 )
             ) {
                 Text(message, Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    style = MaterialTheme.typography.bodyMedium)
+                    style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading))
             }
         }
         if (outgoing) MaskAvatar(name, 34.dp)
@@ -174,22 +176,35 @@ fun OnboardingScreen(
     val validNickname = nickname.trim().length in 2..16 && !nickname.contains("\n")
 
     Column(
-        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxSize().imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = if (allowDemo) Arrangement.Top else Arrangement.Center
     ) {
         Column(
-            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+            horizontalAlignment = if (allowDemo) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!allowDemo) {
+                Row(horizontalArrangement = Arrangement.spacedBy((-6).dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    MaskAvatar("토끼", 48.dp)
+                    MaskAvatar("부엉이", 64.dp)
+                    MaskAvatar("고양이", 48.dp)
+                }
+            }
             Text(if (joiningByCode) "초대받은 방에 들어가기" else "친구와 한 판 시작할까요?",
-                style = MaterialTheme.typography.headlineMedium)
+                style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading),
+                textAlign = if (allowDemo) TextAlign.Start else TextAlign.Center)
             if (allowDemo) {
                 Text("닉네임과 아바타를 선택해 UI를 체험해 보세요.", style = MaterialTheme.typography.bodyMedium)
                 PreviewNotice("아래 닉네임과 아바타는 기기 내 데모에서 사용합니다.")
             } else {
                 Text(if (joiningByCode) "로그인 후 초대 코드나 메시지를 붙여 넣을 수 있어요."
                     else "처음이라면 로그인 후 닉네임과 아바타를 정해 주세요.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (allowDemo) OutlinedTextField(
                 value = nickname,
@@ -235,7 +250,7 @@ fun OnboardingScreen(
                     )
                 }
                 if (!allowDemo) {
-                    OutlinedButton(onClick = {
+                    TextButton(onClick = {
                         policyLinkError = try {
                             context.startActivity(Intent(Intent.ACTION_VIEW,
                                 Uri.parse("https://github.com/hebi10/TalkSullae/blob/main/docs/privacy-policy.md")))

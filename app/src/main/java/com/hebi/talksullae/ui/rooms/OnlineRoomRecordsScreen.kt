@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import com.hebi.talksullae.design.ContentCard
-import com.hebi.talksullae.design.ProfileAvatar
+import com.hebi.talksullae.design.MaskAvatar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -336,7 +336,7 @@ internal fun RoomRecordsContent(
                 ranked.firstOrNull { it.second.uid == ownUid }?.let { (rank, item) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        ProfileAvatar(avatars[ownUid], Modifier.size(32.dp))
+                        MaskAvatar(avatars[ownUid], 32.dp)
                         Column(Modifier.weight(1f)) {
                             Text((names[ownUid] ?: "나") + " (나)", style=MaterialTheme.typography.titleSmall)
                             Text("이 시즌 ${rank}위",style=MaterialTheme.typography.bodySmall)
@@ -383,7 +383,7 @@ internal fun RoomRecordsContent(
                                 .testTag("records-rank-" + item.uid),style=MaterialTheme.typography.labelMedium)
                         }
                     }
-                    ProfileAvatar(avatars[item.uid], Modifier.size(32.dp))
+                    MaskAvatar(avatars[item.uid], 32.dp)
                     Column(Modifier.weight(1f)) {
                         val name = names[item.uid] ?: "탈퇴한 멤버"
                         Text(if(champion)"우승 · $name"

@@ -36,7 +36,9 @@ private val animals = mapOf(
 )
 
 @Composable
-internal fun MaskAvatar(avatar: String?, size: Dp, fallbackName: String = "") {
+internal fun MaskAvatar(
+    avatar: String?, size: Dp, fallbackName: String = "", modifier: Modifier = Modifier
+) {
     val colors = MaterialTheme.colorScheme
     val ring = when (avatar) {
         "고양이", "여우", "호랑이" -> colors.signalRed
@@ -45,7 +47,7 @@ internal fun MaskAvatar(avatar: String?, size: Dp, fallbackName: String = "") {
     }
     val animal = avatar?.let(animals::get)
     Box(
-        Modifier.size(size).background(colors.surfaceVariant, CircleShape)
+        modifier.size(size).background(colors.surfaceVariant, CircleShape)
             .border(if (size < 40.dp) 1.5.dp else 2.dp, ring, CircleShape)
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center
@@ -86,7 +88,8 @@ internal fun LobbyHeading(avatar: String?, modifier: Modifier = Modifier) {
         MaskAvatar(avatar, 48.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("내 방", style = MaterialTheme.typography.headlineSmall)
-            Text("오늘 한 판, 누구부터 의심할까요?", style = MaterialTheme.typography.bodyMedium,
+            Text(if (LocalDensity.current.fontScale >= 1.5f) "오늘 한 판,\n누구부터 의심할까요?" else "오늘 한 판, 누구부터 의심할까요?",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

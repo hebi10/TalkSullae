@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import com.hebi.talksullae.design.ContentCard
-import com.hebi.talksullae.design.ProfileAvatar
+import com.hebi.talksullae.design.MaskAvatar
 import com.hebi.talksullae.design.StatStrip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,7 +54,7 @@ internal fun FriendRecordsDialog(name: String, value: FriendRecords?, loading: B
                 Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProfileAvatar(avatar, Modifier.size(36.dp))
+                        MaskAvatar(avatar, 36.dp)
                         Text("$name · 방 전적", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Close, contentDescription = "친구 전적 닫기")

@@ -74,7 +74,7 @@ import com.hebi.talksullae.firebase.OnlineRoomsState
 import com.hebi.talksullae.firebase.OnlineRoomsViewModel
 import com.hebi.talksullae.firebase.RoomChatRepository
 import com.hebi.talksullae.game.online.OnlineGameSessionRepository
-import com.hebi.talksullae.design.ProfileAvatar
+import com.hebi.talksullae.design.MaskAvatar
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -649,11 +649,14 @@ internal fun OnlineRoomsHost(
             if (inLobby && listAvailable && state.createdRoomId != null) {
                 PreviewNotice("방 생성은 완료됐습니다. 방 목록과 동기화하는 중입니다.")
             }
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) { Text("Google 계정 로그아웃") }
+            // The main tabs use My for account actions. Standalone and failed lists still need sign-out.
+            if (showClose || !listAvailable) {
+                OutlinedButton(
+                    onClick = onSignOut,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) { Text("Google 계정 로그아웃") }
+            }
         } else if (selected?.status != "active") {
             SectionTitle(selected?.name ?: "방 가입 상태")
             ContentCard {
@@ -781,7 +784,7 @@ internal fun OnlineRoomsHost(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ProfileAvatar(member.avatar, Modifier.size(36.dp))
+                                MaskAvatar(member.avatar, 36.dp)
                                 Text(
                                     member.name,
                                     modifier = Modifier.weight(1f),
@@ -961,15 +964,18 @@ internal fun OnlineRoomsHost(
             "transfer" -> "방장 위임"
             else -> "방 나가기"
         }
+        val name = member?.name ?: "멤버"
+        val prompt = when (action) {
+            "approve" -> "${name}님의 가입을 승인할까요?"
+            "reject" -> "${name}님의 가입 요청을 거절할까요?"
+            "remove" -> "${name}님을 이 방에서 내보낼까요?"
+            "transfer" -> "${name}님에게 방장을 넘길까요? 이제 이 멤버가 방을 관리하게 됩니다."
+            else -> "방에서 나가시겠습니까? 방장은 다른 멤버에게 먼저 방장을 위임해 주세요."
+        }
         AlertDialog(
             onDismissRequest = { confirmation = null },
             title = { Text(title) },
-            text = {
-                Text(
-                    if (action == "leave") "방에서 나가시겠습니까? 방장은 다른 멤버에게 먼저 방장을 위임해 주세요."
-                    else "${member?.name ?: "멤버"}님에게 '${title}'을 적용하시겠습니까?"
-                )
-            },
+            text = { Text(prompt) },
             confirmButton = {
                 TextButton(onClick = {
                     if (action == "leave") vm.leave(room.id)

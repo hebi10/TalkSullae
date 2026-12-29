@@ -83,7 +83,7 @@ fun UserProfileEditorScreen(
                     }
                 }
             }
-            Text("친구에게 보일 이름입니다. Google 계정 이름은 공개하지 않습니다.",
+            Text("친구에게는 Google 계정 이름 대신 닉네임이 보여요.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = nickname,
@@ -100,7 +100,7 @@ fun UserProfileEditorScreen(
                 singleLine = true,
                 enabled = !saving,
                 isError = nickname.isNotEmpty() && !valid,
-                supportingText = { Text("2~16자 · 다른 사람과 같은 닉네임도 사용할 수 있습니다.") },
+                supportingText = { Text("2~16자 · 중복 닉네임도 사용할 수 있어요.") },
                 modifier = Modifier.fillMaxWidth().testTag("profile-nickname")
             )
             Text("아바타 선택", style = MaterialTheme.typography.titleMedium)

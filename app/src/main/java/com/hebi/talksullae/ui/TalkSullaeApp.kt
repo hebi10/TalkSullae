@@ -247,6 +247,7 @@ fun TalkSullaeApp(
         else if (current != null && current.uid != target.recipientUid) {
             onNotificationHandled()
         } else if (current != null && onlineProfile != null && !profileLoading) {
+            openCodeEntry = false
             route = Main
             mainTab = "rooms"
         }
@@ -605,6 +606,16 @@ fun TalkSullaeApp(
                         authError = loginError
                     )
                     Main -> if (signedUser != null && onlineProfile != null) {
+                        val signOut: () -> Unit = {
+                            if (activity != null) {
+                                scope.launch {
+                                    GoogleLogin(activity).signOut()
+                                    onlineDepth = false
+                                    openCodeEntry = false
+                                    route = Welcome
+                                }
+                            }
+                        }
                         when (mainTab) {
                             "rooms", "records" -> OnlineRoomsHost(
                                 uid = requireNotNull(signedUser).uid,
@@ -614,15 +625,7 @@ fun TalkSullaeApp(
                                     incomingInviteCode == null && incomingNotification == null,
                                 onCodeEntryOpened = { openCodeEntry = false },
                                 onClose = { onlineDepth = false; mainTab = "rooms" },
-                                onSignOut = {
-                                    if (activity != null) {
-                                        scope.launch {
-                                            GoogleLogin(activity).signOut()
-                                            onlineDepth = false
-                                            route = Welcome
-                                        }
-                                    }
-                                },
+                                onSignOut = signOut,
                                 entryMode = if (mainTab == "records") "records" else "rooms",
                                 onRoomDepthChanged = { onlineDepth = it },
                                 incomingInviteCode = incomingInviteCode,
@@ -645,6 +648,7 @@ fun TalkSullaeApp(
                                 nickname = requireNotNull(onlineProfile).nickname,
                                 actualProfile = onlineProfile,
                                 actualUid = requireNotNull(signedUser).uid,
+                                onSignOut = signOut,
                                 onEditProfile = {
                                     profileRequestVersions.invalidateSave()
                                     profileError = null
@@ -1208,7 +1212,8 @@ internal fun ProfileScreen(
     actualUid: String? = null,
     onEditProfile: (() -> Unit)? = null,
     careerRepository: com.hebi.talksullae.firebase.CareerRepository? = null,
-    previewAvatar: String? = null
+    previewAvatar: String? = null,
+    onSignOut: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -1247,6 +1252,13 @@ internal fun ProfileScreen(
                     onCheckedChange = onThemeChange,
                     modifier = Modifier.semantics { contentDescription = "프로필 다크 모드 전환" }
                 )
+            }
+            if (onSignOut != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                TextButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp).testTag("profile-sign-out")) {
+                    Text("Google 계정 로그아웃", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
