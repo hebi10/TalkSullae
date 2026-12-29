@@ -50,7 +50,7 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(EXPECTED_CODE, 3)
         code, name = version_from_source(gradle)
         self.assertGreater(code, EXPECTED_CODE)
-        self.assertEqual((code, name), (10, "0.6.3"))
+        self.assertEqual((code, name), (11, "0.6.4"))
         self.assertNotEqual((code, name), (EXPECTED_CODE, "0.3.1"))
 
     def test_missing_track_variable_uses_only_verified_alpha_fallback(self):
