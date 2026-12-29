@@ -259,3 +259,120 @@ test("forty orphaned archived deadlines are cancelled and cannot starve live gam
     .collection("gameSessions").doc(sessionId).get();
   assert.equal(active.get("phase"),"voting");
 });
+
+for (const exitKind of ["remove", "leave"]) {
+  test(`client advance after ${exitKind} cancels before the deadline sweep and retries once`, async () => {
+    const {roomId, members} = await makeRoom();
+    const {sessionId, revision} = await startRoom(roomId, members);
+    const roomRef = db.collection("rooms").doc(roomId);
+    const sessionRef = roomRef.collection("gameSessions").doc(sessionId);
+    if (exitKind === "remove") {
+      await rooms.changeMember(db, {...auth("owner"), data: {
+        roomId, targetUid: "player4", action: "remove"
+      }});
+    } else {
+      await rooms.leaveRoom(db, {...auth("player4"), data: {roomId}});
+    }
+
+    const result = await action(roomId, sessionId, "owner", revision,
+      "advance", {}, 500, 1762935780001);
+    assert.equal(result.phase, "cancelled");
+    assert.equal(result.deduplicated, false);
+    const replay = await action(roomId, sessionId, "owner", revision,
+      "advance", {}, 500, 1762935780002);
+    assert.equal(replay.deduplicated, true);
+    assert.equal(replay.revision, result.revision);
+    const cancelled = await sessionRef.get();
+    assert.equal(cancelled.get("phase"), "cancelled");
+    assert.equal(cancelled.get("phaseEndsAt"), null);
+    assert.equal((await roomRef.get()).get("activeGameSessionId"), null);
+    assert.equal((await sessionRef.collection("results").get()).size, 0);
+    assert.equal((await roomRef.collection("recordSettlements").get()).size, 0);
+
+    const next = await game.createGameSession(db, {...auth("owner"), data: {
+      roomId, gameId: "balance", mode: "realtime", requestId: reqId(501)
+    }});
+    assert.equal(next.phase, "waiting");
+    assert.notEqual(next.sessionId, sessionId);
+  });
+}
+
+test("a final identity submission cannot settle after a participant was removed", async () => {
+  const {roomId, members} = await makeRoom();
+  const {sessionId, revision} = await startRoom(roomId, members);
+  const roomRef = db.collection("rooms").doc(roomId);
+  const sessionRef = roomRef.collection("gameSessions").doc(sessionId);
+  const assignments = {};
+  for (const [uid] of members) {
+    assignments[uid] = (await sessionRef.collection("privateAssignments").doc(uid).get())
+      .get("data.alias");
+  }
+  const voting = await action(roomId, sessionId, "owner", revision,
+    "advance", {}, 510, 1762935780001);
+  let currentRevision = voting.revision;
+  let requestNumber = 511;
+  for (const [uid] of members.slice(1)) {
+    const choice = Object.fromEntries(Object.entries(assignments)
+      .filter(([targetUid]) => targetUid !== uid)
+      .map(([targetUid, alias]) => [alias, targetUid]));
+    currentRevision = (await action(roomId, sessionId, uid, currentRevision,
+      "submit", {choice}, requestNumber++, 1762935780100)).revision;
+  }
+  await rooms.changeMember(db, {...auth("owner"), data: {
+    roomId, targetUid: "player4", action: "remove"
+  }});
+  const choice = Object.fromEntries(Object.entries(assignments)
+    .filter(([targetUid]) => targetUid !== "owner")
+    .map(([targetUid, alias]) => [alias, targetUid]));
+  const result = await action(roomId, sessionId, "owner", currentRevision,
+    "submit", {choice}, requestNumber, 1762935780200);
+  assert.equal(result.phase, "cancelled");
+  assert.equal((await sessionRef.collection("privateSubmissions").get()).size, 3);
+  assert.equal((await sessionRef.collection("results").get()).size, 0);
+  assert.equal((await roomRef.collection("recordSettlements").get()).size, 0);
+  assert.equal((await roomRef.get()).get("activeGameSessionId"), null);
+});
+
+test("client advance after removal preserves a result that was already settled", async () => {
+  const {roomId, members} = await makeRoom();
+  const {sessionId, revision} = await startRoom(roomId, members);
+  const roomRef = db.collection("rooms").doc(roomId);
+  const sessionRef = roomRef.collection("gameSessions").doc(sessionId);
+  const assignments = {};
+  for (const [uid] of members) {
+    assignments[uid] = (await sessionRef.collection("privateAssignments").doc(uid).get())
+      .get("data.alias");
+  }
+  const voting = await action(roomId, sessionId, "owner", revision,
+    "advance", {}, 520, 1762935780001);
+  let currentRevision = voting.revision;
+  let requestNumber = 521;
+  for (const [uid] of members) {
+    const choice = Object.fromEntries(Object.entries(assignments)
+      .filter(([targetUid]) => targetUid !== uid)
+      .map(([targetUid, alias]) => [alias, targetUid]));
+    currentRevision = (await action(roomId, sessionId, uid, currentRevision,
+      "submit", {choice}, requestNumber++, 1762935780100)).revision;
+  }
+  const revealed = await sessionRef.get();
+  assert.equal(revealed.get("phase"), "reveal");
+  const originalResult = (await sessionRef.collection("results").doc("final").get()).data();
+  await rooms.changeMember(db, {...auth("owner"), data: {
+    roomId, targetUid: "player4", action: "remove"
+  }});
+
+  const finished = await action(roomId, sessionId, "owner", currentRevision,
+    "advance", {}, requestNumber, 1762935790300);
+  assert.equal(finished.phase, "finished");
+  const stored = await sessionRef.get();
+  assert.equal(stored.get("settlementId"), revealed.get("settlementId"));
+  assert.equal(stored.get("publicState.publishedResult"), revealed.get("publicState.publishedResult"));
+  assert.equal(stored.get("phaseEndsAt"), null);
+  assert.deepEqual((await sessionRef.collection("results").doc("final").get()).data(), originalResult);
+  assert.equal((await sessionRef.collection("results").get()).size, 1);
+  assert.equal((await roomRef.collection("recordSettlements").get()).size, 1);
+  for (const [uid] of members) {
+    assert.equal((await roomRef.collection("playerStats").doc(uid).get()).get("totalGames"), 1);
+  }
+  assert.equal((await roomRef.get()).get("activeGameSessionId"), null);
+});
