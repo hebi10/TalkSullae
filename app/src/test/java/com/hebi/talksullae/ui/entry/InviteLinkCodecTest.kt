@@ -2,7 +2,6 @@ package com.hebi.talksullae.ui.entry
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InviteLinkCodecTest {
@@ -46,7 +45,14 @@ class InviteLinkCodecTest {
     @Test fun acceptsCopiedInvitesAfterInstallationInEitherLinkMode() {
         for (web in listOf(false, true)) {
             val text = requireNotNull(InviteLinkCodec.shareMessage("친구 게임방", code, web))
-            assertTrue(text.contains("아래 코드만 입력하세요."))
+            val link = if (web) "https://talksullae.web.app/talksullae/invite#code=$code"
+                else "talksullae://invite?code=$code"
+            assertEquals(listOf(
+                "앱 설치: https://play.google.com/store/apps/details?id=com.hebi.talksullae",
+                "방 링크: $link",
+                "초대 코드: $code"
+            ), text.lines())
+            assertEquals(code, InviteLinkCodec.normalizeInput(link))
             assertEquals(code, InviteLinkCodec.normalizeInput(text))
             assertEquals(code, InviteLinkCodec.normalizeInput(text.replace("\n", "\r\n") + "\n"))
             assertEquals(code, InviteLinkCodec.normalizeInput(text.lines().last()))
@@ -60,6 +66,13 @@ class InviteLinkCodecTest {
             "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요.\n" +
             "초대 코드: $code"
         assertEquals(code, InviteLinkCodec.normalizeInput(legacy))
+        val previous = legacy.replace(
+            "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요.",
+            "링크가 열리지 않으면 톡술래 ‘내 방’에 이 메시지를 붙여 넣으세요. 인식되지 않으면 아래 코드만 입력하세요."
+        ).replace("talksullae://invite?code=", "https://talksullae.web.app/talksullae/invite#code=")
+        assertEquals(code, InviteLinkCodec.normalizeInput(previous))
+        assertNull(InviteLinkCodec.normalizeInput(previous.replaceFirst(code, "b".repeat(20) + "." + "C".repeat(43))))
+        assertNull(InviteLinkCodec.normalizeInput(previous.replace("/apps/testing/", "/unknown/")))
     }
 
     @Test fun acceptsOnlyMatchingFiveLineInvitesFromVersion050() {
