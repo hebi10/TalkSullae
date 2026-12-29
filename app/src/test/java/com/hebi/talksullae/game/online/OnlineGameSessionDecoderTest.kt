@@ -82,6 +82,18 @@ class OnlineGameSessionDecoderTest {
     }
 
     @Test
+    fun decodesSeriesSeparatelyFromLiarRevotesAndDefaultsOldSessionsToOneGame() {
+        val legacy = requireNotNull(OnlineGameSessionDecoder.decode(roomId, sessionId, valid()))
+        assertEquals(1, legacy.gameNumber)
+        assertEquals(1, legacy.gameCount)
+        val liar = requireNotNull(OnlineGameSessionDecoder.decode(roomId, sessionId,
+            valid() + mapOf("gameId" to "liar", "round" to 3L, "gameNumber" to 2.0, "gameCount" to 5.0)))
+        assertEquals(2, liar.gameNumber)
+        assertEquals(5, liar.gameCount)
+        assertEquals(3, liar.session.round)
+    }
+
+    @Test
     fun rejectsInvalidMatchProgressWithoutTreatingItAsOneGame() {
         for (fields in listOf(
             mapOf("gameCount" to 0L), mapOf("gameCount" to 6L),

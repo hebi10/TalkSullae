@@ -19,6 +19,7 @@ const CREATE_KEYS=new Set(["roomId","gameId","mode","requestId"]);
 const ACTION_KEYS=Object.freeze({
   join:new Set(["kind"]),
   set_ready:new Set(["kind","ready"]),
+  set_game_count:new Set(["kind","gameCount"]),
   start:new Set(["kind"]),
   submit:new Set(["kind","choice"]),
   advance:new Set(["kind"]),
@@ -60,6 +61,8 @@ function parseAction(value){
   if(typeof payload.kind!=="string" || !Object.hasOwn(ACTION_KEYS,payload.kind) ||
      !allowed(payload,ACTION_KEYS[payload.kind]) ||
      (payload.kind==="set_ready"&&typeof payload.ready!=="boolean") ||
+     (payload.kind==="set_game_count" && (!Number.isSafeInteger(payload.gameCount) ||
+       payload.gameCount<1 || payload.gameCount>5)) ||
      (payload.kind==="submit"&&!Object.hasOwn(payload,"choice"))){
     throw new HttpsError("invalid-argument","지원하지 않는 게임 행동 형식입니다.");
   }
@@ -137,12 +140,66 @@ function requireScoreResult(result,participants){
 
 function submissionId(uid,round,phase){return sha([uid,round,phase]);}
 
-function rememberCompletedBalanceSession(tx, roomRef, session, nowMillis) {
-  if (session.gameId !== "balance") return;
+// The game rule's round is a submission key (e.g. a liar revote). Each game
+// in the series has its own private assignments, messages and settlement.
+function freshLobby({roomId,sessionId,gameId,rulesVersion,mode,createdBy,createRequestId,
+  ids,nowMillis,gameCount=1,gameNumber=1,seriesId=sessionId,previousSessionId=null}){
+  return {
+    schemaVersion:SCHEMA_VERSION,catalogSchemaVersion:CATALOG_SCHEMA_VERSION,
+    roomId,sessionId,gameId,rulesVersion,mode,createdBy,createRequestId,
+    gameCount,gameNumber,seriesId,previousSessionId,
+    phase:"waiting",revision:0,round:1,
+    phaseEndsAt:Timestamp.fromMillis(nowMillis+LOBBY_IDLE_MS),startedAt:null,settlementId:null,
+    participants:Object.fromEntries(ids.map(id=>[id,{ready:false}])),submissionCount:0,
+    publicState:{},createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()
+  };
+}
+
+async function seriesResult(tx,roomRef,session,scores){
+  const gameNumber=session.gameNumber??1;
+  const gameCount=session.gameCount??1;
+  const seriesId=session.seriesId??session.sessionId;
+  const info={seriesId,gameNumber,gameCount};
+  if(gameNumber===1)return {...info,totalScores:scores};
+  const priorRef=roomRef.collection("gameSessions").doc(session.previousSessionId);
+  const previous=(await tx.get(priorRef.collection("results").doc("final"))).data();
+  const ids=participantIds(session);
+  const totals=previous?.totalScores;
+  if(previous?.gameId!==session.gameId || previous.seriesId!==seriesId ||
+      previous.gameNumber!==gameNumber-1 || previous.gameCount!==gameCount ||
+      !nonemptyObject(totals) || Object.keys(totals).length!==ids.length ||
+      ids.some(id=>!Number.isSafeInteger(totals[id]) || totals[id]<0 ||
+        totals[id]>(gameNumber-1)*10000)){
+    throw new HttpsError("failed-precondition","이전 판의 정산 정보를 확인할 수 없습니다.");
+  }
+  return {...info,totalScores:Object.fromEntries(ids.map(id=>[id,totals[id]+scores[id]]))};
+}
+
+function finishGame(tx,roomRef,session,ownerId,nowMillis){
+  const number=session.gameNumber??1;
+  const seriesId=session.seriesId??session.sessionId;
+  let activeGameSessionId=null;
+  if(number<(session.gameCount??1)){
+    const next=sha(["series",seriesId,number+1]);
+    const lobby=freshLobby({
+      roomId:session.roomId,sessionId:next,gameId:session.gameId,
+      rulesVersion:session.rulesVersion,mode:session.mode,createdBy:ownerId,
+      createRequestId:next,ids:participantIds(session),nowMillis,seriesId,
+      gameCount:session.gameCount,gameNumber:number+1,previousSessionId:session.sessionId
+    });
+    tx.create(roomRef.collection("gameSessions").doc(next),lobby);
+    activeGameSessionId=next;
+  }
+  tx.update(roomRef,{activeGameSessionId});
+  rememberCompletedSession(tx,roomRef,session,nowMillis);
+}
+
+function rememberCompletedSession(tx, roomRef, session, nowMillis) {
+  if ((session.gameNumber??1) !== (session.gameCount??1)) return;
   const completedAt = Timestamp.fromMillis(nowMillis);
   for (const playerId of participantIds(session)) {
     tx.set(roomRef.collection("recentCompletedGameSessions").doc(playerId), {
-      balance: session.sessionId, completedAt
+      [session.gameId]: session.sessionId, completedAt
     }, {merge: true});
   }
 }
@@ -184,16 +241,10 @@ async function createGameSession(db,request){
         throw new HttpsError("failed-precondition","이 방에서 이미 진행 중인 게임이 있습니다.");
       }
     }
-    const newSession={
-      schemaVersion:SCHEMA_VERSION, catalogSchemaVersion:CATALOG_SCHEMA_VERSION,
+    const newSession=freshLobby({
       roomId,sessionId,gameId:game.id,rulesVersion:game.rulesVersion,mode,
-      createdBy:uid,createRequestId:requestId,
-      phase:"waiting",revision:0,round:1,
-      phaseEndsAt:Timestamp.fromMillis(Date.now()+LOBBY_IDLE_MS),startedAt:null,settlementId:null,
-      participants:{[uid]:{ready:false}},submissionCount:0,
-      publicState:{},createdAt:FieldValue.serverTimestamp(),
-      updatedAt:FieldValue.serverTimestamp()
-    };
+      createdBy:uid,createRequestId:requestId,ids:[uid],nowMillis:Date.now()
+    });
     tx.create(sessionRef,newSession);
     tx.update(roomRef,{activeGameSessionId:sessionId});
     return {roomId,sessionId,phase:"waiting",revision:0,deduplicated:false};
@@ -279,9 +330,25 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
       changes = {phase, phaseEndsAt: null};
       extraWrites.push(() => tx.update(roomRef, {activeGameSessionId: null}));
       if (phase === "finished") {
-        extraWrites.push(() => rememberCompletedBalanceSession(tx, roomRef, session, timestamp));
+        extraWrites.push(() => rememberCompletedSession(tx, roomRef, session, timestamp));
+      }
+    } else if(kind==="set_game_count"){
+      requireRoomOwner(room,uid);
+      if(!LOBBY_PHASES.has(session.phase) || (session.gameNumber??1)!==1){
+        throw new HttpsError("failed-precondition","첫 판 대기실에서만 판 수를 바꿀 수 있습니다.");
+      }
+      if((session.gameCount??1)===env.payload.gameCount)unchanged=true;
+      else{
+        phase="waiting";
+        changes={phase,gameCount:env.payload.gameCount,
+          participants:Object.fromEntries(participants.map(id=>[id,{ready:false}])),
+          rosterRevision:nextRevision,readyRevisions:{},
+          phaseEndsAt:Timestamp.fromMillis(timestamp+LOBBY_IDLE_MS)};
       }
     } else if(kind==="join" || kind==="set_ready"){
+      if(kind==="join" && session.gameNumber>1 && !participants.includes(uid)){
+        throw new HttpsError("failed-precondition","첫 판에 참가한 멤버만 다음 판에 참여할 수 있습니다.");
+      }
       const update=changeLobby(session,uid,kind,env.payload.ready);
       if(!update.changed)unchanged=true;
       else{
@@ -468,6 +535,7 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
       if(phase==="reveal" || (phase==="finished" && !session.settlementId)){
         if(session.settlementId)throw new HttpsError("failed-precondition","이미 정산된 게임입니다.");
         const scores=requireScoreResult(moved,participants);
+        const cumulative=await seriesResult(tx,roomRef,session,scores);
         const guessesByUid={};
         if(session.gameId==="identity"){
           const aliases=Object.fromEntries(participants.map(id=>[assignments[id].alias,id]));
@@ -485,7 +553,7 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
         changes.settlementId=settlementId;
         extraWrites.push(()=>tx.create(sessionRef.collection("results").doc("final"),{
           settlementId,gameId:session.gameId,rulesVersion:session.rulesVersion,
-          scoresByUid:scores,createdAt:FieldValue.serverTimestamp()
+          scoresByUid:scores,...cumulative,createdAt:FieldValue.serverTimestamp()
         }));
       }
       if(phase==="finished"){
@@ -494,8 +562,7 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
         }
         changes.phaseEndsAt=null;
         if(session.settlementId)changes.publicState=session.publicState;
-        extraWrites.push(()=>tx.update(roomRef,{activeGameSessionId:null}));
-        extraWrites.push(() => rememberCompletedBalanceSession(tx, roomRef, session, timestamp));
+        extraWrites.push(()=>finishGame(tx,roomRef,session,room.get("ownerId"),timestamp));
       }else{
         validateTimer(moved.durationMs);
         changes.phaseEndsAt=Timestamp.fromMillis(timestamp+moved.durationMs);
@@ -572,6 +639,15 @@ async function getMyGameSession(db,request,rules=productionRules){
           result.verdicts=stats.get("verdicts")??null;
           personal={...personal,submitted:result.verdicts!==null};
         }
+        // Cumulative scores become visible with the finished result only.
+        if(session.phase==="finished"){
+          const final=await tx.get(sessionRef.collection("results").doc("final"));
+          if(final.exists && final.get("settlementId")===session.settlementId){
+            const totals=final.get("totalScores") ??
+              ((session.gameNumber??1)===1 ? final.get("scoresByUid") : null);
+            if(totals)result.totalScores=totals;
+          }
+        }
         personal={...personal,result};
       }
     }
@@ -624,17 +700,17 @@ async function findRecentCompletedGameSession(db,request){
   const uid=authUid(request);
   if(!allowed(request.data,new Set(["roomId","gameId"]))||
      Object.keys(request.data).length!==2||
-     request.data.gameId!=="balance"){
+     !["identity","liar","forbidden","balance"].includes(request.data.gameId)){
     throw new HttpsError("invalid-argument","지원하지 않는 완료 게임 조회입니다.");
   }
   const roomId=roomIdValue(request.data.roomId);
   const roomRef=db.collection("rooms").doc(roomId);
   return readAuthorizedGame(db,roomRef,uid,async tx=>{
   const pointer=await tx.get(roomRef.collection("recentCompletedGameSessions").doc(uid));
-  const id=pointer.exists?pointer.get("balance"):null;
+  const id=pointer.exists?pointer.get(request.data.gameId):null;
   if(typeof id!=="string"||!SESSION_ID_PATTERN.test(id))return {sessionId:null};
   const doc=await tx.get(roomRef.collection("gameSessions").doc(id));
-  if(!doc.exists||doc.get("gameId")!=="balance"||
+  if(!doc.exists||doc.get("gameId")!==request.data.gameId||
      doc.get("phase")!=="finished"||
      !Object.hasOwn(doc.get("participants")||{},uid)){
     return {sessionId:null};
@@ -670,7 +746,7 @@ async function cancelRevokedDueSession(db,roomRef,sessionRef,nowMillis){
       tx.update(roomRef,{activeGameSessionId:null});
     }
     if (settled) {
-      rememberCompletedBalanceSession(tx, roomRef, doc.data(), nowMillis);
+      rememberCompletedSession(tx, roomRef, doc.data(), nowMillis);
     }
     return {status:settled?"advanced":"cancelled"};
   });
