@@ -4,8 +4,8 @@ internal val localDemoData: DemoData = DemoCatalog
 
 internal object DemoCatalog : DemoData {
     override val rooms = listOf(
-        RoomPreview("friday", "금요일 게임방", 6, "오늘도 게임 한 판 할까?", 2),
-        RoomPreview("friends", "동네 친구들", 5, "이번 주에 다들 시간 돼?", 0)
+        RoomPreview("friday", "금요일 게임방", 6, "오늘도 게임 한 판 할까?", 2, "고양이"),
+        RoomPreview("friends", "동네 친구들", 5, "이번 주에 다들 시간 돼?", 0, "토끼")
     )
 
     override val games = listOf(

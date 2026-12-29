@@ -20,12 +20,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import com.hebi.talksullae.design.CardShape
+import com.hebi.talksullae.design.MaskAvatar
+import com.hebi.talksullae.design.SignalLabel
+import com.hebi.talksullae.design.signalRed
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hebi.talksullae.data.RoomDraft
@@ -48,45 +62,101 @@ import com.hebi.talksullae.design.PrimaryAction
 
 @Composable
 fun WelcomeScreen(onlineConfigured: Boolean, onContinue: () -> Unit, onInvitePreview: () -> Unit, allowPreview: Boolean) {
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val colors = MaterialTheme.colorScheme
+    val enabled = onlineConfigured || allowPreview
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Brush.radialGradient(
+            listOf(colors.primary.copy(alpha = 0.065f), Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(0f, 0f)
+        ))
     ) {
+        val large = LocalDensity.current.fontScale >= 1.5f
+        val compact = maxHeight < 700.dp || large
+        val viewport = maxHeight
         Column(
-            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 520.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).heightIn(min = viewport)
+                .padding(horizontal = 20.dp, vertical = if (compact) 16.dp else 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 26.dp, Alignment.CenterVertically)
         ) {
-            Spacer(Modifier.height(24.dp))
-            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(72.dp))
-            Text("톡술래", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text("친구와 함께 쓰는 온라인 방", style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center)
-            ContentCard {
-                Text("모두 같은 방에서", style = MaterialTheme.typography.titleMedium)
-                Text("방을 만들고 초대 코드로 친구를 모아 대화하고 익명 추리 게임을 즐겨 보세요.",
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-            PreviewNotice(
-                when {
-                    onlineConfigured -> "Google 계정으로 로그인해 친구들과 채팅과 게임을 시작할 수 있습니다."
-                    allowPreview -> "이 빌드는 기기에서 데모를 체험할 수 있습니다."
-                    else -> "온라인 로그인에 연결할 수 없습니다. 앱을 업데이트한 뒤 다시 시도해 주세요."
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = null,
+                        tint = colors.onBackground, modifier = Modifier.size(if (compact) 72.dp else 84.dp))
+                    Icon(Icons.Default.Visibility, contentDescription = null, tint = colors.signalRed,
+                        modifier = Modifier.padding(bottom = 12.dp).size(if (compact) 38.dp else 44.dp))
                 }
-            )
-            PrimaryAction(
-                label = "시작하기",
-                onClick = onContinue,
-                modifier = Modifier.fillMaxWidth().testTag("welcome-start")
-            )
-            if (allowPreview) OutlinedButton(
-                onClick = onInvitePreview,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("welcome-invite-demo"),
-                shape = RoundedCornerShape(8.dp)
+                Spacer(Modifier.height(12.dp))
+                Text("톡술래", style = MaterialTheme.typography.headlineLarge)
+                Spacer(Modifier.height(6.dp))
+                Text("채팅 속에 숨은 술래를 찾아라", style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+            if (!large) DeductionConversation(largeText = false)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!enabled) Text("온라인 로그인에 연결할 수 없습니다. 앱을 업데이트한 뒤 다시 시도해 주세요.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.error)
+                PrimaryAction(
+                    label = "게임 시작하기", onClick = onContinue, enabled = enabled,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("welcome-start")
+                )
+                OutlinedButton(
+                    onClick = onInvitePreview, enabled = enabled, shape = CardShape,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.surface, contentColor = colors.onSurface
+                    ),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .testTag(if (allowPreview) "welcome-invite-demo" else "welcome-invite")
+                ) {
+                    Text("초대 코드로 입장", style = MaterialTheme.typography.labelLarge)
+                }
+                if (allowPreview) Text("테스트용 미리보기", modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                    color = colors.onSurfaceVariant)
+            }
+            if (large) DeductionConversation(largeText = true)
+        }
+    }
+}
+
+@Composable
+private fun DeductionConversation(largeText: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val pause = if (largeText) "\n" else " "
+    ContentCard {
+        SignalLabel("익명 추리 예시", colors.signalRed)
+        SampleMessage("부엉이", "방금 질문 피한${pause}사람 수상한데?", false)
+        SampleMessage("고양이", "난 진짜 아님.${pause}투표부터 보자", true)
+        Spacer(Modifier.height(2.dp))
+        Text("술래 지목까지 00:15", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Box(Modifier.fillMaxWidth().height(4.dp).background(colors.surfaceVariant, CardShape)) {
+            Box(Modifier.fillMaxWidth(0.75f).height(4.dp).background(colors.signalRed, CardShape))
+        }
+    }
+}
+
+@Composable
+private fun SampleMessage(name: String, message: String, outgoing: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!outgoing) MaskAvatar(name, 34.dp)
+        Column(Modifier.weight(1f), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Surface(
+                color = colors.surfaceVariant, contentColor = colors.onSurface,
+                shape = RoundedCornerShape(
+                    topStart = if (outgoing) 16.dp else 4.dp, topEnd = if (outgoing) 4.dp else 16.dp,
+                    bottomStart = 16.dp, bottomEnd = 16.dp
+                )
             ) {
-                Text("초대받은 화면 미리보기")
+                Text(message, Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading))
             }
         }
+        if (outgoing) MaskAvatar(name, 34.dp)
     }
 }
 
@@ -96,7 +166,9 @@ fun OnboardingScreen(
     onGoogleSignIn: (() -> Unit)? = null,
     signInBusy: Boolean = false,
     authError: String? = null,
-    allowDemo: Boolean
+    allowDemo: Boolean,
+    joiningByCode: Boolean = false,
+    onPreviewAvatar: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var policyLinkError by rememberSaveable { mutableStateOf(false) }
@@ -105,19 +177,35 @@ fun OnboardingScreen(
     val validNickname = nickname.trim().length in 2..16 && !nickname.contains("\n")
 
     Column(
-        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxSize().imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = if (allowDemo) Arrangement.Top else Arrangement.Center
     ) {
         Column(
-            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+            horizontalAlignment = if (allowDemo) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("처음 오셨나요?", style = MaterialTheme.typography.headlineMedium)
+            if (!allowDemo) {
+                Row(horizontalArrangement = Arrangement.spacedBy((-6).dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    MaskAvatar("토끼", 48.dp)
+                    MaskAvatar("부엉이", 64.dp)
+                    MaskAvatar("고양이", 48.dp)
+                }
+            }
+            Text(if (joiningByCode) "초대받은 방에 들어가기" else "친구와 한 판 시작할까요?",
+                style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading),
+                textAlign = if (allowDemo) TextAlign.Start else TextAlign.Center)
             if (allowDemo) {
                 Text("닉네임과 아바타를 선택해 UI를 체험해 보세요.", style = MaterialTheme.typography.bodyMedium)
                 PreviewNotice("아래 닉네임과 아바타는 기기 내 데모에서 사용합니다.")
             } else {
-                Text("Google 계정으로 로그인하고 사용할 닉네임을 정해 주세요.")
+                Text(if (joiningByCode) "로그인 후 초대 코드나 메시지를 붙여 넣을 수 있어요."
+                    else "처음이라면 로그인 후 닉네임과 아바타를 정해 주세요.",
+                    style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (allowDemo) OutlinedTextField(
                 value = nickname,
@@ -141,9 +229,9 @@ fun OnboardingScreen(
                 }
             }
             ContentCard {
-                Text("Google 로그인", style = MaterialTheme.typography.titleSmall)
-                Text(if (onGoogleSignIn == null) "온라인 로그인에 연결할 수 없습니다."
-                     else "Google 계정으로 로그인해 온라인 방을 이용할 수 있습니다.")
+                if (onGoogleSignIn == null && !allowDemo) {
+                    Text("온라인 로그인에 연결할 수 없습니다.", color = MaterialTheme.colorScheme.error)
+                }
                 val googleLabel = if (signInBusy) "Google 로그인 진행 중…" else "Google 계정으로 로그인"
                 if (allowDemo) {
                     OutlinedButton(
@@ -163,7 +251,7 @@ fun OnboardingScreen(
                     )
                 }
                 if (!allowDemo) {
-                    OutlinedButton(onClick = {
+                    TextButton(onClick = {
                         policyLinkError = try {
                             context.startActivity(Intent(Intent.ACTION_VIEW,
                                 Uri.parse("https://github.com/hebi10/TalkSullae/blob/main/docs/privacy-policy.md")))
@@ -182,7 +270,7 @@ fun OnboardingScreen(
             Spacer(Modifier.height(4.dp))
             if (allowDemo) PrimaryAction(
                 label = "데모로 시작",
-                onClick = { onContinueDemo(nickname.trim()) },
+                onClick = { onPreviewAvatar(avatar); onContinueDemo(nickname.trim()) },
                 modifier = Modifier.fillMaxWidth().testTag("onboarding-continue"),
                 enabled = validNickname
             )

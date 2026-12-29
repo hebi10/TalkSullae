@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.performTextInput
 import com.hebi.talksullae.design.TalkSullaeTheme
 import com.hebi.talksullae.firebase.UserProfile
+import com.hebi.talksullae.ui.ProfileScreen
 import com.hebi.talksullae.ui.entry.UserProfileEditorScreen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,6 +43,20 @@ class UserProfileEditorTest {
         compose.onNodeWithTag("profile-save").performScrollTo().assertIsEnabled().performClick()
         assertEquals("해비", savedName)
         assertEquals("고양이", savedAvatar)
+    }
+
+    @Test fun nicknameSuggestionStillRequiresAnExplicitSave() {
+        var saved: String? = null
+        compose.setContent {
+            TalkSullaeTheme {
+                UserProfileEditorScreen(current = null, firstSetup = true, saving = false, error = null,
+                    onSave = { nickname, _ -> saved = nickname })
+            }
+        }
+        compose.onNodeWithTag("profile-nickname-suggest").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(null, saved) }
+        compose.onNodeWithTag("profile-save").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { check(com.hebi.talksullae.firebase.NicknamePolicy.isValid(requireNotNull(saved))) }
     }
 
     @Test fun existingProfileLoadsForEditing() {
@@ -76,6 +91,22 @@ class UserProfileEditorTest {
         compose.onNodeWithTag("profile-save").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("펭귄", savedAvatar) }
     }
+
+    @Test fun accountActionIsReachableInMyAtLargeFontScale() {
+        var signOuts = 0
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                TalkSullaeTheme(darkTheme = false) {
+                    ProfileScreen(darkTheme = false, onThemeChange = {}, onSettings = {}, nickname = "민지",
+                        actualProfile = UserProfile("민지", "고양이"), onSignOut = { signOuts++ })
+                }
+            }
+        }
+        compose.onNodeWithTag("profile-sign-out").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, signOuts) }
+    }
+
     @Test fun savingDisablesProfileInputs() {
         compose.setContent {
             TalkSullaeTheme {

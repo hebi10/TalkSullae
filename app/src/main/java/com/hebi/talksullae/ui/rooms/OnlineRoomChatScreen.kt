@@ -62,7 +62,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.hebi.talksullae.design.ProfileAvatar
+import com.hebi.talksullae.design.MaskAvatar
 import com.hebi.talksullae.firebase.FirestoreRoomChatRepository
 import com.hebi.talksullae.firebase.RoomChatInputPolicy
 import com.hebi.talksullae.firebase.RoomChatMessage
@@ -493,7 +493,7 @@ private fun RoomChatMessageRow(message: RoomChatMessage, isOwn: Boolean) {
         verticalAlignment = Alignment.Top
     ) {
         if (!isOwn) {
-            ProfileAvatar(message.senderAvatar, Modifier.padding(end = 8.dp, top = 4.dp).size(32.dp))
+            MaskAvatar(message.senderAvatar, 32.dp, modifier = Modifier.padding(end = 8.dp, top = 4.dp))
         }
         Column(
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.84f)

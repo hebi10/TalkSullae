@@ -152,12 +152,16 @@ class DesignScreensCaptureTest {
         compose.waitForIdle()
         DesignCaptureIO.save(name)
     }
-    private inner class Rooms(private val pendingOnly:Boolean=false) : OnlineRoomsRepository {
+    private inner class Rooms(private val pendingOnly:Boolean=false, private val lobby:Boolean=false) : OnlineRoomsRepository {
         private var current=room
         private var callback:((CloudRoom?)->Unit)?=null
         override fun watchMyRooms(uid:String,onResult:(List<CloudRoomIndex>)->Unit,onError: (RoomReadError) -> Unit):ListenerRegistration {
             val now=System.currentTimeMillis()
             onResult(if(pendingOnly)listOf(CloudRoomIndex(roomId,room.name,"pending"))
+                else if (lobby) listOf(
+                    CloudRoomIndex(roomId,room.name,"active",now,2,now-120000,"고양이",6,true),
+                    CloudRoomIndex("b".repeat(20),"동네 친구들","active",now,0,now-3600000,"토끼",5,false)
+                )
                 else listOf(CloudRoomIndex(roomId,room.name,"active",now,3,now-120000,"고양이",4,false),
                     CloudRoomIndex("b".repeat(20),"대학 동기","pending")))
             return ListenerRegistration {}
@@ -179,7 +183,7 @@ class DesignScreensCaptureTest {
         }
         override suspend fun previewInvitation(code:String)=InvitationPreview(roomId,room.name,room.description,4,true,System.currentTimeMillis()+3600000)
         override suspend fun requestJoin(code:String)=JoinResult(roomId,"pending")
-        override suspend fun changeMember(roomId:String,targetUid:String,action:String)=Unit
+        override suspend fun changeMember(roomId:String,targetUid:String,action:String):Unit=error("Confirmation captures must never change membership")
         override suspend fun leaveRoom(roomId:String)=Unit
     }
     private class Chat(private val cache:Boolean=false):RoomChatRepository {
@@ -197,11 +201,11 @@ class DesignScreensCaptureTest {
         override suspend fun markRead(roomId:String,messageId:String)=true
     }
     private fun mountRooms(pending:Boolean=false,invite:Boolean=false,showMainNav:Boolean=false) {
-        val repo=Rooms(pending)
+        val repo=Rooms(pending, lobby=showMainNav)
         mount(if(showMainNav)"" else "톡술래",mainTab=if(showMainNav)"rooms" else null) {
             OnlineRoomsHost("owner","민지",{},{},repo,chatRepository=Chat(),
                 incomingInviteCode=if(invite)code else null,incomingInviteDeliveryId=if(invite)1L else 0L,
-                showClose=!showMainNav)
+                showClose=!showMainNav, accountAvatar="부엉이")
         }
     }
     private fun enterManagement() {
@@ -214,7 +218,11 @@ class DesignScreensCaptureTest {
         tag("room-edit-open")
     }
     @Test fun d01Welcome(){
-        mount("톡술래"){WelcomeScreen(true,{},{},allowPreview=false)}
+        mount(""){WelcomeScreen(true,{},{},allowPreview=false)}
+        if (compose.activity.resources.configuration.fontScale >= 1.5f) {
+            label("방금 질문 피한\n사람 수상한데?").assertExists()
+            label("난 진짜 아님.\n투표부터 보자").assertExists()
+        }
         capture("D01_welcome",tag("welcome-start"),true)
     }
     @Test fun d02Login(){
@@ -239,6 +247,7 @@ class DesignScreensCaptureTest {
     @Test fun d05Rooms(){
         mountRooms(showMainNav=true)
         capture("D05_rooms",tag("online-room-"+roomId),true)
+        compose.onNodeWithText("Google 계정 로그아웃").assertDoesNotExist()
     }
     @Test fun d06Create(){
         mountRooms()
@@ -286,12 +295,12 @@ class DesignScreensCaptureTest {
         // Fixture ordering is fixed. Verify the named target in the real dialog, and cancel.
         val kick = compose.onAllNodesWithText("강퇴")[0]
         kick.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
-        label("지훈님에게 '강퇴'을 적용하시겠습니까? 서버에서 권한을 다시 검증합니다.").assertExists()
+        label("지훈님을 이 방에서 내보낼까요?").assertExists()
         capture("D10_remove_confirm",label("확인"))
         label("취소").performClick()
         val transfer = compose.onAllNodesWithText("방장 위임")[0]
         transfer.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
-        label("지훈님에게 '방장 위임'을 적용하시겠습니까? 서버에서 권한을 다시 검증합니다.").assertExists()
+        label("지훈님에게 방장을 넘길까요? 이제 이 멤버가 방을 관리하게 됩니다.").assertExists()
         capture("D10_transfer_confirm",label("확인"))
         label("취소").performClick()
         label("지훈").assertExists()
@@ -354,6 +363,7 @@ class DesignScreensCaptureTest {
         tag("identity-guess-option-부엉이-friend2").performClick()
         tag("identity-guess-select-여우").performScrollTo().performClick()
         tag("identity-guess-option-여우-friend3").performClick()
+        label("별칭과 닉네임을 짝지어 주세요").assertExists()
         capture("D16_identity_guess",tag("identity-guess-select-토끼"),true)
         capture("D16_identity_guess_bottom",tag("identity-guess-send"),true)
     }
@@ -478,8 +488,8 @@ class DesignScreensCaptureTest {
             listOf("identity","liar","forbidden","balance").associateWith{CareerGame(7,4)},5,true,null)
         val repo=object:CareerRepository{override suspend fun getMyCareer()=value}
         mount("",mainTab="profile"){
-            ProfileScreen(true,{},{},"민지",actualProfile=UserProfile("민지","고양이"),
-                actualUid="owner",onEditProfile={},careerRepository=repo)
+            ProfileScreen(dark,{},{},"민지",actualProfile=UserProfile("민지","고양이"),
+                actualUid="owner",onEditProfile={},careerRepository=repo,onSignOut={})
         }
         capture("D30_career_section",tag("career-level"),true)
         capture("D30_career_bottom",tag("my-career-refresh").performScrollTo().assertIsDisplayed().assertIsEnabled())
@@ -489,8 +499,8 @@ class DesignScreensCaptureTest {
             listOf("identity","liar","forbidden","balance").associateWith{CareerGame(7,4)},5,true,"fixture-next-page")
         val repo=object:CareerRepository{override suspend fun getMyCareer()=value}
         mount("",mainTab="profile"){
-            ProfileScreen(true,{},{}, "민지",actualProfile=UserProfile("민지","고양이"),
-                actualUid="owner",onEditProfile={},careerRepository=repo)
+            ProfileScreen(dark,{},{}, "민지",actualProfile=UserProfile("민지","고양이"),
+                actualUid="owner",onEditProfile={},careerRepository=repo,onSignOut={})
         }
         label("아직 모든 기록을 조회하지 않았습니다. 전체 전적과 레벨은 추가 조회 후 확인할 수 있습니다.").assertExists()
         compose.onNodeWithTag("career-level").assertDoesNotExist()

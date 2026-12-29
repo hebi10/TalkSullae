@@ -59,6 +59,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hebi.talksullae.data.RoomInputRules
 import com.hebi.talksullae.design.ContentCard
+import com.hebi.talksullae.design.LobbyActions
+import com.hebi.talksullae.design.LobbyHeading
+import com.hebi.talksullae.design.LobbyRoomCard
 import com.hebi.talksullae.design.PreviewNotice
 import com.hebi.talksullae.design.PrimaryAction
 import com.hebi.talksullae.design.SectionTitle
@@ -71,7 +74,7 @@ import com.hebi.talksullae.firebase.OnlineRoomsState
 import com.hebi.talksullae.firebase.OnlineRoomsViewModel
 import com.hebi.talksullae.firebase.RoomChatRepository
 import com.hebi.talksullae.game.online.OnlineGameSessionRepository
-import com.hebi.talksullae.design.ProfileAvatar
+import com.hebi.talksullae.design.MaskAvatar
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,6 +99,9 @@ internal fun OnlineRoomsHost(
     showClose: Boolean = true,
     allowUpdate: () -> Boolean = { false },
     gameRepository: OnlineGameSessionRepository? = null,
+    accountAvatar: String? = null,
+    openCodeEntry: Boolean = false,
+    onCodeEntryOpened: () -> Unit = {},
 ) {
     val repo = remember(repository) { repository ?: CloudRoomsRepository() }
     val factory = remember(uid, repo) {
@@ -118,11 +124,12 @@ internal fun OnlineRoomsHost(
     LaunchedEffect(state.selectedId) { depthCallback(state.selectedId != null) }
     DisposableEffect(Unit) { onDispose { depthCallback(false) } }
 
-    var createVisible by rememberSaveable { mutableStateOf(false) }
+    var createVisible by rememberSaveable(uid) { mutableStateOf(false) }
+    var joinVisible by rememberSaveable(uid) { mutableStateOf(openCodeEntry) }
     var roomName by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var approval by rememberSaveable { mutableStateOf(true) }
-    var joinCode by remember { mutableStateOf("") }
+    var joinCode by remember(uid) { mutableStateOf("") }
     var joinCodeFocused by remember { mutableStateOf(false) }
     // Each external delivery is a separate attempt, even if the code repeats.
     // Do not automatically loop-retry the same failed request.
@@ -136,6 +143,8 @@ internal fun OnlineRoomsHost(
             lastAttemptedDelivery != key && state.pendingJoinCode != incoming
         ) {
             if (state.selectedId != null) vm.closeRoom()
+            createVisible = false
+            joinVisible = true
             joinCode = incoming
             if (vm.previewInvite(incoming)) lastAttemptedDelivery = key
         }
@@ -156,6 +165,22 @@ internal fun OnlineRoomsHost(
         mutableStateOf<Pair<String, String>?>(null)
     }
     val listAvailable = !state.loading && !state.roomListFailed && !state.reconnecting
+    val inLobby = state.selectedId == null && entryMode != "records"
+    LaunchedEffect(openCodeEntry, inLobby, listAvailable) {
+        if (openCodeEntry && inLobby && listAvailable) {
+            createVisible = false
+            joinVisible = true
+            onCodeEntryOpened()
+        }
+    }
+    fun closeForms() {
+        createVisible = false
+        joinVisible = false
+        joinCode = ""
+        joinCodeFocused = false
+    }
+    BackHandler(enabled = inLobby && listAvailable && !state.working &&
+        state.joinPreview == null && (createVisible || joinVisible)) { closeForms() }
     val room = state.selectedRoom
     val selected = state.entries.firstOrNull { it.id == state.selectedId }
     val isOwner = room?.ownerId == uid
@@ -235,7 +260,7 @@ internal fun OnlineRoomsHost(
     fun canShowUpdate(current: OnlineRoomsState): Boolean =
         allowUpdate() && !current.loading && !current.reconnecting && !current.working && current.error == null &&
             current.selectedId == null && current.pendingJoinCode == null && notificationDestination == null &&
-            !createVisible && !joinCodeFocused && joinCode.isBlank() && confirmation == null && confirmInviteRoomId == null &&
+            !createVisible && !joinVisible && !joinCodeFocused && joinCode.isBlank() && confirmation == null && confirmInviteRoomId == null &&
             revokeInvite == null && editRoomId == null && iconRoomId == null && archiveRoomId == null &&
             !chatVisible && !identityVisible && !liarVisible && !forbiddenVisible && !balanceVisible && !recordsVisible
     val canPresentUpdate = canShowUpdate(state)
@@ -398,24 +423,33 @@ internal fun OnlineRoomsHost(
     ) {
         if (canPresentUpdate) PlayUpdateNotice(canInterruptUpdate, installNotice = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (state.selectedId == null) {
-                    if (entryMode == "records") "내 기록" else "내 방"
-                } else "방 관리",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge
-            )
-            if (state.selectedId == null && entryMode != "records" && listAvailable) {
-                PrimaryAction(if (createVisible) "생성 닫기" else "+ 새 방 만들기",
-                    onClick = { createVisible = !createVisible },
-                    modifier = Modifier.testTag("online-create-toggle"),
-                    enabled = !state.working && state.createdRoomId == null)
+            if (inLobby) {
+                LobbyHeading(accountAvatar, Modifier.weight(1f))
+            } else {
+                Text(if (state.selectedId == null) "내 기록" else "방 관리",
+                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             }
             if (state.selectedId != null || showClose) {
                 TextButton(onClick = { if (state.selectedId != null) vm.closeRoom() else onClose() }) {
                     Text(if (state.selectedId == null) "닫기" else "방 목록")
                 }
             }
+        }
+        if (inLobby && listAvailable) {
+            LobbyActions(
+                onCreate = {
+                    val opening = !createVisible
+                    closeForms()
+                    createVisible = opening
+                },
+                onJoin = {
+                    val opening = !joinVisible
+                    closeForms()
+                    joinVisible = opening
+                },
+                creating = createVisible, joining = joinVisible,
+                enabled = !state.working && state.createdRoomId == null
+            )
         }
         if (state.selectedId == null && showClose) Text(accountName, style = MaterialTheme.typography.bodySmall)
         if (state.working) {
@@ -450,7 +484,7 @@ internal fun OnlineRoomsHost(
                     if (status == "active") {
                         PrimaryAction(
                             "방에 들어가기",
-                            onClick = vm::openJoinedRoom,
+                            onClick = { closeForms(); vm.openJoinedRoom() },
                             modifier = Modifier.fillMaxWidth().testTag("live-invite-enter-room"),
                             enabled = !state.working
                         )
@@ -509,8 +543,50 @@ internal fun OnlineRoomsHost(
                     }
                 }
             }
-            SectionTitle(if (entryMode == "records") "방별 게임 기록" else
-                "참여 중인 방 " + state.entries.count { it.status == "active" })
+            if (inLobby && listAvailable && joinVisible) {
+                SectionTitle("초대 링크 또는 코드로 가입")
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val stacked = maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f
+                    val input: @Composable (Modifier) -> Unit = { modifier ->
+                        OutlinedTextField(
+                            value = joinCode,
+                            onValueChange = { joinCode = it },
+                            modifier = modifier
+                                .onFocusChanged { joinCodeFocused = it.isFocused }
+                                .testTag("online-join-code"),
+                            label = { Text("초대 링크 또는 코드") },
+                            minLines = 1,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                    }
+                    val submit: @Composable (Modifier) -> Unit = { modifier ->
+                        PrimaryAction("초대 확인", onClick = { vm.previewInvite(joinCode) },
+                            modifier = modifier.testTag("online-join-submit"),
+                            enabled = joinCode.trim().isNotBlank() && !state.working)
+                    }
+                    if (stacked) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            input(Modifier.fillMaxWidth())
+                            submit(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            input(Modifier.weight(1f))
+                            submit(Modifier)
+                        }
+                    }
+                }
+                Text("받은 초대 메시지 전체를 붙여 넣어도 됩니다. 방을 확인한 뒤 참여할 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (entryMode == "records") {
+                SectionTitle("방별 게임 기록")
+            } else if (state.entries.any { it.status == "active" }) {
+                SectionTitle("열려 있는 아지트")
+            }
             if (state.loading) {
                 CircularProgressIndicator(modifier = Modifier.testTag("live-rooms-loading"))
             } else if (state.entries.isEmpty() && state.error == null) {
@@ -532,96 +608,55 @@ internal fun OnlineRoomsHost(
                 if (entry.status !in listOf("active", "pending") &&
                     (previous == null || previous.status in listOf("active", "pending")))
                     SectionTitle("기타 가입 상태")
-                ContentCard(modifier = Modifier.testTag("online-room-${entry.id}")) {
-                    val unread = if (entry.status == "active" && entryMode != "records") entry.visibleUnread(inviteNow) else 0L
-                    val stackedBadge = LocalDensity.current.fontScale > 1.3f
-                    Row(verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RoomListAvatar(entry.name,entry.roomIcon)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(entry.name, style = MaterialTheme.typography.titleMedium)
-                            if (entry.status != "active" || entryMode == "records") {
+                val card = Modifier.testTag("online-room-" + entry.id)
+                if (entry.status == "active" && inLobby) {
+                    LobbyRoomCard(
+                        name = entry.name, icon = entry.roomIcon, myAvatar = accountAvatar,
+                        roomId = entry.id, memberCount = entry.memberCount, gameInProgress = entry.gameInProgress,
+                        detail = entry.lastChatAtMillis?.let { last ->
+                            "최근 대화 " + SimpleDateFormat("M.d HH:mm", Locale.KOREA).format(Date(last))
+                        },
+                        unread = entry.visibleUnread(inviteNow), modifier = card,
+                        onOpen = { closeForms(); vm.openRoom(entry.id) }
+                    )
+                } else {
+                    ContentCard(modifier = card) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            RoomListAvatar(entry.name, entry.roomIcon)
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.name, style = MaterialTheme.typography.titleMedium)
                                 Text(membershipLabel(entry.status), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (entry.status == "active" && entryMode != "records") {
-                                entry.memberCount?.let { Text("참가 $it/20명", style = MaterialTheme.typography.bodySmall) }
-                                if (entry.gameInProgress == true) Text("진행 중인 게임 있음", style = MaterialTheme.typography.labelMedium)
-                                entry.lastChatAtMillis?.let { last ->
-                                    Text("최근 대화 " + SimpleDateFormat("M.d HH:mm", Locale.KOREA).format(Date(last)),
-                                        style = MaterialTheme.typography.bodySmall)
-                                }
-                                if (stackedBadge && unread > 0L) RoomUnreadBadge(entry.id, unread)
-                            }
-                        }
-                        if (entry.status == "active") {
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (!stackedBadge && unread > 0L) RoomUnreadBadge(entry.id, unread)
+                            if (entry.status == "active") {
                                 TextButton(onClick = { vm.openRoom(entry.id) },
                                     modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text(if (entryMode == "records") "기록 보기" else "입장")
+                                    Text("기록 보기")
                                     Icon(Icons.Default.ChevronRight, contentDescription = null,
                                         modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
-                    }
-                    if (entry.status != "active") {
-                        Text(membershipDetail(entry.status),
-                            modifier = Modifier.testTag("room-membership-detail-${entry.id}"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (entry.status != "active") {
+                            Text(membershipDetail(entry.status),
+                                modifier = Modifier.testTag("room-membership-detail-" + entry.id),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
-            if (entryMode != "records" && listAvailable) {
-            if (state.createdRoomId != null) {
+            if (inLobby && listAvailable && state.createdRoomId != null) {
                 PreviewNotice("방 생성은 완료됐습니다. 방 목록과 동기화하는 중입니다.")
             }
-            HorizontalDivider()
-            SectionTitle("초대 링크 또는 코드로 가입")
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val stacked = maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f
-                val input: @Composable (Modifier) -> Unit = { modifier ->
-                    OutlinedTextField(
-                        value = joinCode,
-                        onValueChange = { joinCode = it },
-                        modifier = modifier
-                            .onFocusChanged { joinCodeFocused = it.isFocused }
-                            .testTag("online-join-code"),
-                        label = { Text("초대 링크 또는 코드") },
-                        minLines = 1,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                }
-                val submit: @Composable (Modifier) -> Unit = { modifier ->
-                    PrimaryAction("초대 확인", onClick = { vm.previewInvite(joinCode) },
-                        modifier = modifier.testTag("online-join-submit"),
-                        enabled = joinCode.trim().isNotBlank() && !state.working)
-                }
-                if (stacked) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        input(Modifier.fillMaxWidth())
-                        submit(Modifier.fillMaxWidth())
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        input(Modifier.weight(1f))
-                        submit(Modifier)
-                    }
-                }
+            // The main tabs use My for account actions. Standalone and failed lists still need sign-out.
+            if (showClose || !listAvailable) {
+                OutlinedButton(
+                    onClick = onSignOut,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) { Text("Google 계정 로그아웃") }
             }
-            Text("받은 초대 메시지 전체를 붙여 넣어도 됩니다. 방을 확인한 뒤 참여할 수 있어요.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) { Text("Google 계정 로그아웃") }
         } else if (selected?.status != "active") {
             SectionTitle(selected?.name ?: "방 가입 상태")
             ContentCard {
@@ -749,7 +784,7 @@ internal fun OnlineRoomsHost(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ProfileAvatar(member.avatar, Modifier.size(36.dp))
+                                MaskAvatar(member.avatar, 36.dp)
                                 Text(
                                     member.name,
                                     modifier = Modifier.weight(1f),
@@ -865,7 +900,7 @@ internal fun OnlineRoomsHost(
             onDismissRequest = {
                 if (!state.working) {
                     vm.dismissJoinPreview()
-                    joinCode = ""
+                    closeForms()
                     onInviteCodeHandled()
                 }
             },
@@ -896,7 +931,7 @@ internal fun OnlineRoomsHost(
                     label = if (preview.requiresApproval) "가입 신청" else "방 참여하기",
                     onClick = {
                         vm.confirmJoin()
-                        joinCode = ""
+                        closeForms()
                         onInviteCodeHandled()
                     },
                     enabled = !state.working,
@@ -907,7 +942,7 @@ internal fun OnlineRoomsHost(
                 TextButton(
                     onClick = {
                         vm.dismissJoinPreview()
-                        joinCode = ""
+                        closeForms()
                         onInviteCodeHandled()
                     },
                     enabled = !state.working
@@ -929,15 +964,18 @@ internal fun OnlineRoomsHost(
             "transfer" -> "방장 위임"
             else -> "방 나가기"
         }
+        val name = member?.name ?: "멤버"
+        val prompt = when (action) {
+            "approve" -> "${name}님의 가입을 승인할까요?"
+            "reject" -> "${name}님의 가입 요청을 거절할까요?"
+            "remove" -> "${name}님을 이 방에서 내보낼까요?"
+            "transfer" -> "${name}님에게 방장을 넘길까요? 이제 이 멤버가 방을 관리하게 됩니다."
+            else -> "방에서 나가시겠습니까? 방장은 다른 멤버에게 먼저 방장을 위임해 주세요."
+        }
         AlertDialog(
             onDismissRequest = { confirmation = null },
             title = { Text(title) },
-            text = {
-                Text(
-                    if (action == "leave") "방에서 나가시겠습니까? 방장은 다른 멤버에게 먼저 방장을 위임해 주세요."
-                    else "${member?.name ?: "멤버"}님에게 '${title}'을 적용하시겠습니까?"
-                )
-            },
+            text = { Text(prompt) },
             confirmButton = {
                 TextButton(onClick = {
                     if (action == "leave") vm.leave(room.id)
@@ -967,18 +1005,6 @@ private fun membershipDetail(status: String): String = when (status) {
     "left" -> "탈퇴한 방입니다. 다시 참여하려면 유효한 초대 코드가 필요합니다."
     "archived" -> "종료된 방입니다. 더 이상 입장할 수 없습니다."
     else -> "방 접근 권한을 확인할 수 없습니다."
-}
-
-@Composable
-private fun RoomUnreadBadge(roomId: String, unread: Long) {
-    Surface(color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.testTag("room-unread-" + roomId)) {
-        Text("새 메시지 " + if (unread > 99L) "99+" else unread.toString(),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium)
-    }
 }
 
 @Composable

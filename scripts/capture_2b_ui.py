@@ -83,11 +83,11 @@ def main():
     time.sleep(2.0)
 
     screenshot("01_welcome")
-    tap_text("시작하기")
+    tap_text("게임 시작하기")
     screenshot("02_onboarding")
     tap_text("데모로 시작")
     screenshot("03_rooms")
-    tap_text("새 방 만들기")
+    tap_text("방 만들기")
     screenshot("04_room_create")
     tap_text("방 이름")
     adb("shell", "input", "text", "Weekend")

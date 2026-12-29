@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.hebi.talksullae.design.ProfileAvatar
+import com.hebi.talksullae.design.MaskAvatar
 import com.hebi.talksullae.design.PrimaryAction
 import com.hebi.talksullae.firebase.CloudRoom
 
@@ -52,7 +51,7 @@ internal fun RoomIconDialog(room:CloudRoom,working:Boolean,error:String?,onDismi
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             group.forEach { icon ->
                                 FilterChip(selected=selected==icon,onClick={selected=icon},enabled=!working,
-                                    label={Text(icon)},leadingIcon={ProfileAvatar(icon,Modifier.size(22.dp))},
+                                    label={Text(icon)},leadingIcon={MaskAvatar(icon, 24.dp)},
                                     shape=RoundedCornerShape(8.dp),
                                     modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("room-icon-"+icon))
                             }

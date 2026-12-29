@@ -8,19 +8,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -35,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,7 +39,7 @@ import com.hebi.talksullae.data.GamePreview
 import com.hebi.talksullae.data.MessagePreview
 import com.hebi.talksullae.data.RoomPreview
 
-private val CardShape = RoundedCornerShape(8.dp)
+internal val CardShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun AppTopBar(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null) {
@@ -71,7 +66,7 @@ fun ContentCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shape = CardShape
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
@@ -91,8 +86,8 @@ fun PrimaryAction(
         enabled = enabled,
         shape = CardShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
+            containerColor = MaterialTheme.colorScheme.actionBlue,
+            contentColor = androidx.compose.ui.graphics.Color.White
         )
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge)
@@ -115,58 +110,18 @@ fun PreviewNotice(text: String = "디자인 미리보기 · 실제 온라인 연
 }
 
 @Composable
-fun RoomCard(room: RoomPreview, onOpen: () -> Unit) {
-    ContentCard(
-        modifier = Modifier
-            .testTag("room-${room.id}")
-            .semantics {
-                contentDescription = "${room.name}, 멤버 ${room.memberCount}명, 읽지 않은 메시지 ${room.unreadCount}개"
-            }
-            .clickable(onClick = onOpen)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(22.dp)) }
-            Spacer(Modifier.width(12.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        room.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (room.unreadCount > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            shape = CardShape
-                        ) {
-                            Text(
-                                text = "${room.unreadCount}",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = "${room.memberCount}명 · ${room.recentMessage}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Icon(Icons.Default.ChevronRight, contentDescription = null)
-        }
-    }
+fun RoomCard(room: RoomPreview, myAvatar: String? = null, onOpen: () -> Unit) {
+    LobbyRoomCard(
+        name = room.name,
+        memberCount = room.memberCount,
+        detail = room.recentMessage,
+        icon = room.icon,
+        myAvatar = myAvatar,
+        unread = room.unreadCount.toLong(),
+        roomId = room.id,
+        modifier = Modifier.testTag("room-" + room.id),
+        onOpen = onOpen
+    )
 }
 
 @Composable

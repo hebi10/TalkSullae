@@ -8,7 +8,8 @@ data class RoomPreview(
     val name: String,
     val memberCount: Int,
     val recentMessage: String,
-    val unreadCount: Int
+    val unreadCount: Int,
+    val icon: String? = null
 )
 
 data class GamePreview(

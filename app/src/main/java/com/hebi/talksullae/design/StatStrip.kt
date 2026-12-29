@@ -40,7 +40,7 @@ internal fun StatStrip(stats: List<Pair<String, String>>) {
 @Composable
 private fun StatTile(value: String, label: String, modifier: Modifier) {
     Surface(modifier=modifier, color=MaterialTheme.colorScheme.surfaceVariant,
-        contentColor=MaterialTheme.colorScheme.onSurface, shape=RoundedCornerShape(8.dp)) {
+        contentColor=MaterialTheme.colorScheme.onSurface, shape=RoundedCornerShape(12.dp)) {
         Column(Modifier.padding(horizontal=8.dp, vertical=12.dp),
             horizontalAlignment=Alignment.CenterHorizontally,
             verticalArrangement=Arrangement.spacedBy(4.dp)) {

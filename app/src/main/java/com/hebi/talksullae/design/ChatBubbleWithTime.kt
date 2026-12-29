@@ -22,9 +22,10 @@ internal fun ChatBubbleWithTime(text: String, time: String?, own: Boolean) {
         val stacked = maxWidth < 200.dp || LocalDensity.current.fontScale > 1.3f || (time?.length ?: 0) > 8
         val bubble: @Composable (Modifier) -> Unit = { modifier ->
             Surface(modifier=modifier,
-                color=if(own) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor=if(own) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                shape=RoundedCornerShape(8.dp)) {
+                color=if(own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor=if(own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                shape=RoundedCornerShape(topStart = if (own) 16.dp else 4.dp,
+                    topEnd = if (own) 4.dp else 16.dp, bottomStart = 16.dp, bottomEnd = 16.dp)) {
                 Text(text, modifier=Modifier.padding(horizontal=12.dp,vertical=8.dp),
                     style=MaterialTheme.typography.bodyMedium)
             }
