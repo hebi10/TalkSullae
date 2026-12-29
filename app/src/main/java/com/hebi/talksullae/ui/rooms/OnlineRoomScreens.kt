@@ -388,7 +388,7 @@ internal fun OnlineRoomsHost(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.width(24.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(12.dp))
-                Text("서버 처리 중…")
+                Text("처리 중…")
             }
         }
         state.error?.let {
@@ -465,7 +465,7 @@ internal fun OnlineRoomsHost(
                                 enabled = !state.working && state.createdRoomId == null)
                         }
                         PrimaryAction(
-                            "실제 방 생성",
+                            "방 만들기",
                             modifier = Modifier.fillMaxWidth().testTag("online-create-submit"),
                             enabled = valid && !state.working && state.createdRoomId == null,
                             onClick = {
@@ -707,7 +707,7 @@ internal fun OnlineRoomsHost(
                     }
                 }
             }
-            SectionTitle("멤버 · 서버 기록")
+            SectionTitle("멤버")
             val memberGroups = listOf(
                 "가입 요청" to state.members.filter { it.status == "pending" },
                 "멤버 목록" to state.members.filter { it.status == "active" },
@@ -900,8 +900,8 @@ internal fun OnlineRoomsHost(
             title = { Text(title) },
             text = {
                 Text(
-                    if (action == "leave") "서버에서 방 탈퇴를 진행하시겠습니까? 방장은 멤버가 있을 때 먼저 위임해야 합니다."
-                    else "${member?.name ?: "멤버"}님에게 '${title}'을 적용하시겠습니까? 서버에서 권한을 다시 검증합니다."
+                    if (action == "leave") "방에서 나가시겠습니까? 방장은 다른 멤버에게 먼저 방장을 위임해 주세요."
+                    else "${member?.name ?: "멤버"}님에게 '${title}'을 적용하시겠습니까?"
                 )
             },
             confirmButton = {

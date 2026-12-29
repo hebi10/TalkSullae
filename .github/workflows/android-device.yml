@@ -51,7 +51,7 @@ jobs:
       - name: Install Android SDK 36
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build debug and instrumentation APK
-        run: ./gradlew --no-daemon --max-workers=2 assembleDebug assembleDebugAndroidTest --stacktrace
+        run: ./gradlew --no-daemon -PtalksullaeDemoMode=true --max-workers=2 assembleDebug assembleDebugAndroidTest --stacktrace
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -59,7 +59,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            ./gradlew --no-daemon --max-workers=2 connectedDebugAndroidTest --stacktrace
+            ./gradlew --no-daemon -PtalksullaeDemoMode=true --max-workers=2 connectedDebugAndroidTest --stacktrace
             mkdir -p screenshots
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell settings put system font_scale 1.0

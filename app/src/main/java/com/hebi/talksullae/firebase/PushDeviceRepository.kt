@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.messaging.FirebaseMessaging
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -104,6 +105,8 @@ internal class PushDeviceRepository(private val context: Context) {
             if (!acknowledged) {
                 withTimeoutOrNull(1000L) { messaging.deleteToken().await() }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             withTimeoutOrNull(1000L) { messaging.deleteToken().await() }
         } finally {

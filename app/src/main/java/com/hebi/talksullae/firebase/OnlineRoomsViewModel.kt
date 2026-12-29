@@ -182,7 +182,7 @@ internal class OnlineRoomsViewModel(
     }
 
     fun createRoom(name: String, description: String, approval: Boolean) =
-        action("새 온라인 방이 생성됐습니다.") {
+        action("방을 만들었습니다.") {
             val newRoomId = repository.createRoom(name, description, approval)
             stateMutable.update { it.copy(createdRoomId = newRoomId) }
         }
@@ -274,7 +274,7 @@ internal class OnlineRoomsViewModel(
     }
 
     fun manage(roomId: String, memberId: String, operation: String) =
-        action("멤버 관리 요청이 서버에서 처리됐습니다.") {
+        action("멤버 정보를 변경했습니다.") {
             repository.changeMember(roomId, memberId, operation)
         }
 

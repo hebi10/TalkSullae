@@ -189,7 +189,7 @@ fun TalkSullaeApp(
     val context = LocalContext.current
     val activity = context as? Activity
     val configured = remember(context) { FirebaseBridge.isReady(context) }
-    val demo = if (BuildConfig.DEBUG && !configured) localDemoData else null
+    val demo = if (BuildConfig.DEBUG && !configured && BuildConfig.DEMO_MODE_ENABLED) localDemoData else null
     val allowDemo = demo != null
     val auth = remember(configured) { if (configured) FirebaseAuth.getInstance() else null }
     var signedUser by remember { mutableStateOf<FirebaseUser?>(auth?.currentUser) }
@@ -661,7 +661,7 @@ fun TalkSullaeApp(
                     } else {
                         UnavailableScreen(
                             title = "Google 로그인 필요",
-                            description = "로그인 후 실제 온라인 방을 이용할 수 있습니다.",
+                            description = "로그인 후 방을 만들거나 초대 코드로 참여할 수 있습니다.",
                             onBack = { route = Onboarding }
                         )
                     }

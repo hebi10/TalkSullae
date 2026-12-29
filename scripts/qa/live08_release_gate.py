@@ -62,7 +62,7 @@ def audit(root=ROOT):
         "full_emulator_coverage": all(x in package for x in EMULATOR_PROOFS),
         "real_authenticated_home": (
             "UserProfileRepository" in app and "OnlineRoomsHost(" in app
-            and "BuildConfig.DEBUG && !configured" in app
+            and "BuildConfig.DEBUG && !configured && BuildConfig.DEMO_MODE_ENABLED" in app
         ),
         "installed_app_invitation_handler": (
             'android:scheme="talksullae"' in manifest
