@@ -37,7 +37,7 @@ private val animals = mapOf(
 
 @Composable
 internal fun MaskAvatar(
-    avatar: String?, size: Dp, fallbackName: String = "", modifier: Modifier = Modifier
+    avatar: String?, size: Dp, modifier: Modifier = Modifier, fallbackName: String = ""
 ) {
     val colors = MaterialTheme.colorScheme
     val ring = when (avatar) {
@@ -197,7 +197,7 @@ internal fun LobbyRoomCard(
             if (!large) {
                 val paired = icon != null && myAvatar != null && myAvatar != icon
                 Box {
-                    MaskAvatar(icon, 40.dp, name)
+                    MaskAvatar(icon, 40.dp, fallbackName = name)
                     if (paired) Box(Modifier.padding(start = 32.dp)) { MaskAvatar(myAvatar, 40.dp) }
                 }
             }
