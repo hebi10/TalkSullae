@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import com.hebi.talksullae.design.ContentCard
+import com.hebi.talksullae.design.MaskAvatar
 import com.hebi.talksullae.design.ProfileAvatar
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -251,7 +252,7 @@ internal fun OnlineIdentityGameHost(
                         Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            ProfileAvatar(members.firstOrNull { it.uid == participant.uid }?.avatar, Modifier.size(36.dp))
+                            MaskAvatar(members.firstOrNull { it.uid == participant.uid }?.avatar, 36.dp)
                             Text((names[participant.uid] ?: "친구") + if (participant.uid == uid) " (나)" else "",
                                 modifier = Modifier.weight(1f))
                             Text(if (participant.ready) "✓ 준비 완료" else "준비 중",
@@ -328,9 +329,9 @@ internal fun OnlineIdentityGameHost(
             }
 
             if (player && phase == GamePhase.VOTING) {
-                Text("동물 별칭을 친구의 실제 이름과 일대일로 연결해 주세요.",
+                Text("별칭과 닉네임을 짝지어 주세요",
                     style = MaterialTheme.typography.titleMedium)
-                Text("내 별칭과 내 이름은 추리에서 제외됩니다.",
+                Text("내 별칭과 닉네임은 제외됩니다.",
                     style = MaterialTheme.typography.bodySmall)
                 snapshot.submissionCount?.let { count ->
                     Text("추리 제출 $count/${snapshot.participants.size}명", style = MaterialTheme.typography.bodySmall)

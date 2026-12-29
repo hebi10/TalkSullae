@@ -93,7 +93,7 @@ fun WelcomeScreen(onlineConfigured: Boolean, onContinue: () -> Unit, onInvitePre
                 Text("채팅 속에 숨은 술래를 찾아라", style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
             }
-            if (!large) DeductionConversation()
+            if (!large) DeductionConversation(largeText = false)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!enabled) Text("온라인 로그인에 연결할 수 없습니다. 앱을 업데이트한 뒤 다시 시도해 주세요.",
                     style = MaterialTheme.typography.bodyMedium, color = colors.error)
@@ -116,18 +116,19 @@ fun WelcomeScreen(onlineConfigured: Boolean, onContinue: () -> Unit, onInvitePre
                     style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
                     color = colors.onSurfaceVariant)
             }
-            if (large) DeductionConversation()
+            if (large) DeductionConversation(largeText = true)
         }
     }
 }
 
 @Composable
-private fun DeductionConversation() {
+private fun DeductionConversation(largeText: Boolean) {
     val colors = MaterialTheme.colorScheme
+    val pause = if (largeText) "\n" else " "
     ContentCard {
         SignalLabel("익명 추리 예시", colors.signalRed)
-        SampleMessage("부엉이", "방금 질문 피한 사람 수상한데?", false)
-        SampleMessage("고양이", "난 진짜 아님. 투표부터 보자", true)
+        SampleMessage("부엉이", "방금 질문 피한${pause}사람 수상한데?", false)
+        SampleMessage("고양이", "난 진짜 아님.${pause}투표부터 보자", true)
         Spacer(Modifier.height(2.dp))
         Text("술래 지목까지 00:15", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         Box(Modifier.fillMaxWidth().height(4.dp).background(colors.surfaceVariant, CardShape)) {

@@ -219,6 +219,10 @@ class DesignScreensCaptureTest {
     }
     @Test fun d01Welcome(){
         mount(""){WelcomeScreen(true,{},{},allowPreview=false)}
+        if (compose.activity.resources.configuration.fontScale >= 1.5f) {
+            label("방금 질문 피한\n사람 수상한데?").assertExists()
+            label("난 진짜 아님.\n투표부터 보자").assertExists()
+        }
         capture("D01_welcome",tag("welcome-start"),true)
     }
     @Test fun d02Login(){
@@ -359,6 +363,7 @@ class DesignScreensCaptureTest {
         tag("identity-guess-option-부엉이-friend2").performClick()
         tag("identity-guess-select-여우").performScrollTo().performClick()
         tag("identity-guess-option-여우-friend3").performClick()
+        label("별칭과 닉네임을 짝지어 주세요").assertExists()
         capture("D16_identity_guess",tag("identity-guess-select-토끼"),true)
         capture("D16_identity_guess_bottom",tag("identity-guess-send"),true)
     }
