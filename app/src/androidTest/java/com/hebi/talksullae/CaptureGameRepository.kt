@@ -27,9 +27,9 @@ internal class CaptureGameRepository(
     private val submitted: Boolean = false,
     private val gameNumber: Int = 1,
     private val gameCount: Int = 1,
-    private val totals: List<Int>? = null
+    private val totals: List<Int>? = null,
+    private val sessionId: String = "c".repeat(64)
 ):OnlineGameSessionRepository {
-    private val sessionId="c".repeat(64)
     private val deadline=System.currentTimeMillis()+180000L
     private fun snapshot():OnlineGameSnapshot {
         val terminal=phase==GamePhase.FINISHED||phase==GamePhase.REVEAL

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,7 +74,7 @@ internal fun GameCountPicker(
                 }
             }
         }
-        Text("판 수를 바꾸면 모두 다시 준비해야 해요.", style = MaterialTheme.typography.bodySmall,
+        Text("변경하면 모두 다시 준비해요.", style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant)
     }
 }
@@ -131,19 +132,20 @@ internal fun MatchStandings(
             Text(if (final) "모두 0점으로 경기를 마쳤어요." else "아직 득점한 멤버가 없어요.", modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         } else {
+            val shared = ties.any { (rank, count) -> rank <= 3 && count > 1 }
             ranks.filter { (rank, score) -> rank <= 3 || score.uid == uid }.forEach { (rank, score) ->
                 if (rank > 3) HorizontalDivider(color = colors.outlineVariant)
                 val member = byId[score.uid]
                 val label = (if (ties.getValue(rank) > 1) "공동 " else "") + "${rank}위"
                 val name = (member?.name ?: "이전 멤버") + if (score.uid == uid) " (나)" else ""
-                StandingRow(rank, label, name, member?.avatar, score.points)
+                StandingRow(rank, label, name, member?.avatar, score.points, shared)
             }
         }
     }
 }
 
 @Composable
-private fun StandingRow(rank: Int, label: String, name: String, avatar: String?, points: Long) {
+private fun StandingRow(rank: Int, label: String, name: String, avatar: String?, points: Long, shared: Boolean) {
     val colors = MaterialTheme.colorScheme
     val medal = when (rank) {
         1 -> Color(0xFFFFD369)
@@ -152,12 +154,13 @@ private fun StandingRow(rank: Int, label: String, name: String, avatar: String?,
         else -> colors.secondaryContainer
     }
     BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        val stack = LocalDensity.current.fontScale > 1.3f || maxWidth < 278.dp
+        val stack = LocalDensity.current.fontScale > 1.3f || maxWidth < (if (shared) 300.dp else 278.dp)
         Row(Modifier.fillMaxWidth().align(Alignment.CenterStart),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Surface(shape = RoundedCornerShape(8.dp), color = medal,
                 contentColor = if (rank <= 3) Color(0xFF211A13) else colors.onSecondaryContainer) {
-                Text(label, Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                Text(label, Modifier.widthIn(min = if (shared && !stack) 76.dp else 40.dp)
+                    .padding(horizontal = 9.dp, vertical = 5.dp), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge)
             }
             if (!stack) MaskAvatar(avatar, 32.dp)

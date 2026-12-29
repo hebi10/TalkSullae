@@ -381,7 +381,7 @@ internal fun OnlineIdentityGameHost(
 
             if (phase == GamePhase.REVEAL || phase == GamePhase.FINISHED) {
                 MatchStandings(snapshot, state.personal, uid, members, state.personalLoading, vm::retryPersonal)
-                MyRoundResult(state.personal, onRecords)
+                MyRoundResult(state.personal, onRecords, series = snapshot.gameCount > 1)
                 Text("정체 공개", style = MaterialTheme.typography.titleMedium)
                 ContentCard {
                     val result = snapshot.publicState["publishedResult"] as? String

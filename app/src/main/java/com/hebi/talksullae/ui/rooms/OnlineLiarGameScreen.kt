@@ -117,11 +117,7 @@ internal fun OnlineLiarGameHost(
                 .testTag("liar-game-host"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text("라이어 채팅 · $roomName", modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onBack) { Text("게임 목록") }
-            }
+            GameRoomHeader("라이어 채팅", roomName, onBack)
             if (phase == null) Text("4~10명이 주제에 대해 힌트를 나누고 라이어를 찾아냅니다.",
                 style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
@@ -323,7 +319,7 @@ internal fun OnlineLiarGameHost(
 
                 if (phase == GamePhase.REVEAL || phase == GamePhase.FINISHED) {
                     MatchStandings(snap, state.personal, uid, members, state.personalLoading, vm::retryPersonal)
-                    MyRoundResult(state.personal, onRecords)
+                    MyRoundResult(state.personal, onRecords, series = snap.gameCount > 1)
                     ContentCard {
                         Text("라이어 공개 · 이번 판 결과", style = MaterialTheme.typography.titleMedium)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

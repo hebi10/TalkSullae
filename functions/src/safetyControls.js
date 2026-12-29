@@ -224,15 +224,18 @@ async function anonymizeTerminalGame(db,sessionRef,uid){
     if(!session.exists)return;
     const participants=session.get("participants")||{};
     const hasParticipant=Object.hasOwn(participants,uid);
+    const hasReadyRevision=Object.hasOwn(session.get("readyRevisions")||{},uid);
     const hasScore=result.exists&&Object.hasOwn(result.get("scoresByUid")||{},uid);
+    const hasTotal=result.exists&&Object.hasOwn(result.get("totalScores")||{},uid);
     const isCreator=session.get("createdBy")===uid;
-    if(!hasParticipant&&!hasScore&&!isCreator)return;
+    if(!hasParticipant&&!hasReadyRevision&&!hasScore&&!hasTotal&&!isCreator)return;
     if(!["finished","cancelled"].includes(session.get("phase")))throw new Error("Account still participates in an active game");
     // A fresh per-session label is not derived from the original UID. No reverse mapping is stored.
     const anonymous="deleted-"+randomUUID();
     const replaceKey=map=>Object.fromEntries(Object.entries(map).map(([key,value])=>[key===uid?anonymous:key,value]));
     const changes={};
     if(hasParticipant)changes.participants=replaceKey(participants);
+    if(hasReadyRevision)changes.readyRevisions=replaceKey(session.get("readyRevisions"));
     if(isCreator){changes.createdBy=anonymous;changes.createRequestId=FieldValue.delete();}
     const pub=session.get("publicState");
     if(pub&&typeof pub==="object"&&!Array.isArray(pub)){
@@ -247,7 +250,12 @@ async function anonymizeTerminalGame(db,sessionRef,uid){
       changes.publicState=state;
     }
     if(Object.keys(changes).length)tx.update(sessionRef,changes);
-    if(hasScore)tx.update(resultRef,{scoresByUid:replaceKey(result.get("scoresByUid"))});
+    if(hasScore||hasTotal){
+      const scores={};
+      if(hasScore)scores.scoresByUid=replaceKey(result.get("scoresByUid"));
+      if(hasTotal)scores.totalScores=replaceKey(result.get("totalScores"));
+      tx.update(resultRef,scores);
+    }
   });
 }
 

@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertTextContains
+import com.hebi.talksullae.game.online.GameReadError
+import com.hebi.talksullae.game.online.OnlineGameSessionRepository
+import com.hebi.talksullae.game.online.OnlineGameSnapshot
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
@@ -100,6 +105,47 @@ class LiveRoomSectionsTest {
         compose.onAllNodesWithText("공동 1위").assertCountEquals(2)
         compose.onNodeWithText("3위").assertDoesNotExist()
         compose.onNodeWithTag("balance-create-next").assertDoesNotExist()
+    }
+
+    @Test fun finishedGameKeepsTotalsUntilPlayerOpensTheNextLobby() {
+        val room = "a".repeat(20)
+        val people = listOf(CloudMember("owner","도윤","active"), CloudMember("b","민지","active"))
+        val first = "c".repeat(64)
+        val second = "d".repeat(64)
+        val active = mutableStateOf(first)
+        val finished = CaptureGameRepository(room, people, "balance", GamePhase.FINISHED,
+            gameCount = 3, totals = listOf(120, 20))
+        val lobby = CaptureGameRepository(room, people, "balance", GamePhase.WAITING,
+            gameNumber = 2, gameCount = 3, sessionId = second)
+        val games = object : OnlineGameSessionRepository by finished {
+            override suspend fun findActiveSession(roomId: String) = active.value
+            private fun source(id: String) = if (id == first) finished else lobby
+            override fun watchSession(roomId: String, sessionId: String,
+                onResult: (OnlineGameSnapshot?) -> Unit, onError: (GameReadError) -> Unit) =
+                source(sessionId).watchSession(roomId, sessionId, onResult, onError)
+            override suspend fun restoreMySession(roomId: String, sessionId: String) =
+                source(sessionId).restoreMySession(roomId, sessionId)
+        }
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineBalanceGameHost("b", room, "친구 방", "owner", people, {}, games,
+                    roomActiveSessionId = active.value, onResumeGame = { error("Must refresh the same game") })
+            }
+        }
+        fun waitFor(tag: String) = compose.waitUntil(6000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitFor("match-interim")
+        compose.runOnIdle { active.value = second }
+        waitFor("active-game-resume")
+        compose.onNodeWithText("120점").assertExists()
+        compose.onNodeWithTag("active-game-resume").performScrollTo().performClick()
+        waitFor("balance-ready")
+        compose.onNodeWithText("게임 횟수 · 2/3판").assertExists()
+        compose.onNodeWithTag("balance-ready").assertTextContains("준비 완료")
+        compose.onNodeWithTag("match-interim").assertDoesNotExist()
+        compose.onNodeWithTag("game-my-result").assertDoesNotExist()
+        compose.onNodeWithTag("active-game-resume").assertDoesNotExist()
     }
 
     @Test fun guestSeesTheSelectedCountWithoutOwnerControls() {

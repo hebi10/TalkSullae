@@ -106,11 +106,7 @@ internal fun OnlineForbiddenGameHost(
                 .testTag("forbidden-game-host"),
             verticalArrangement=Arrangement.spacedBy(12.dp)
         ){
-            Row(Modifier.fillMaxWidth()){
-                Text("금지어 채팅 · $roomName",Modifier.weight(1f),
-                    style=MaterialTheme.typography.titleLarge)
-                TextButton(onClick=onBack){Text("게임 목록")}
-            }
+            GameRoomHeader("금지어 채팅", roomName, onBack)
             if (phase == null) Text("3~10명이 다른 친구의 금지어를 유도합니다. 본인 금지어는 공개되지 않습니다.")
             HorizontalDivider()
             if(state.loading)CircularProgressIndicator()
@@ -242,7 +238,7 @@ internal fun OnlineForbiddenGameHost(
                 }
                 if(phase==GamePhase.REVEAL||phase==GamePhase.FINISHED){
                     MatchStandings(snap, state.personal, uid, members, state.personalLoading, vm::retryPersonal)
-                    MyRoundResult(state.personal, onRecords)
+                    MyRoundResult(state.personal, onRecords, series = snap.gameCount > 1)
                     ContentCard {
                         Text("금지어 결과",style=MaterialTheme.typography.titleMedium)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

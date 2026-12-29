@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,14 +54,33 @@ internal fun GameRulesButton(game: OnlineGameInfo) {
 }
 
 @Composable
-internal fun MyRoundResult(personal: Map<*, *>?, onRecords: (() -> Unit)?) {
+internal fun GameRoomHeader(game: String, room: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(game, style = MaterialTheme.typography.titleLarge)
+            Text(room, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onBack) { Text("게임 목록") }
+    }
+}
+
+@Composable
+internal fun MyRoundResult(personal: Map<*, *>?, onRecords: (() -> Unit)?, series: Boolean = false) {
     val result = personal?.get("result") as? Map<*, *>
     val raw = (result?.get("rawScore") as? Number)?.toInt()
     val season = (result?.get("seasonPoints") as? Number)?.toInt()
     val verdicts = result?.get("verdicts") as? Map<*, *>
     if (raw != null && season != null) {
         ContentCard(Modifier.testTag("game-my-result")) {
-            Text("내 점수 ${raw}점 · 시즌 +${season}점", style = MaterialTheme.typography.titleMedium)
+            val mine = if (series) "이번 판 내 점수 ${raw}점" else "내 점수 ${raw}점"
+            if (LocalDensity.current.fontScale > 1.3f) {
+                Text(mine, style = MaterialTheme.typography.titleMedium)
+                Text("시즌 +${season}점", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("$mine · 시즌 +${season}점", style = MaterialTheme.typography.titleMedium)
+            }
             if (!verdicts.isNullOrEmpty()) {
                 Text("내 추리 정답 ${verdicts.values.count { it == true }}/${verdicts.size}명")
             }

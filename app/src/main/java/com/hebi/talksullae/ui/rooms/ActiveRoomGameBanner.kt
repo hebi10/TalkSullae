@@ -59,12 +59,13 @@ internal fun ActiveRoomGameBanner(
 ) {
     val repo = remember(repository) { repository ?: FirestoreOnlineGameSessionRepository() }
     var snapshot by remember(roomId, sessionId, repo) { mutableStateOf<OnlineGameSnapshot?>(null) }
+    var loaded by remember(roomId, sessionId, repo) { mutableStateOf(false) }
     var failed by remember(roomId, sessionId, repo) { mutableStateOf(false) }
     var attempt by remember(roomId, sessionId, repo) { mutableStateOf(0) }
     DisposableEffect(roomId, sessionId, repo, attempt) {
         val listener = repo.watchSession(roomId, sessionId,
-            onResult = { snapshot = it; failed = false },
-            onError = { failed = true; snapshot = null }
+            onResult = { snapshot = it; failed = false; loaded = true },
+            onError = { failed = true; snapshot = null; loaded = false }
         )
         onDispose { listener.remove() }
     }
@@ -77,7 +78,10 @@ internal fun ActiveRoomGameBanner(
             Text("게임 상태를 불러오지 못했어요. 다시 시도")
         }
     }
-    catalog?.invoke(current?.session?.gameId)
+    if (!loaded && !failed && catalog != null) {
+        Text("열린 게임을 확인하고 있어요.", style = MaterialTheme.typography.bodyMedium)
+    }
+    if (loaded) catalog?.invoke(current?.session?.gameId)
 }
 
 @Composable

@@ -104,11 +104,7 @@ internal fun OnlineBalanceGameHost(
             .padding(horizontal=16.dp,vertical=12.dp).testTag("balance-game-host"),
         verticalArrangement=Arrangement.spacedBy(12.dp)
     ){
-        Row(Modifier.fillMaxWidth()){
-            Text("밸런스 예측 · $roomName",Modifier.weight(1f),
-                style=MaterialTheme.typography.titleLarge)
-            TextButton(onClick=onBack){Text("게임 목록")}
-        }
+        GameRoomHeader("밸런스 예측", roomName, onBack)
         if (phase == null) Text("내 A/B 선택을 제출한 뒤 다른 친구의 선택을 예측합니다.")
         if(state.loading)CircularProgressIndicator()
         state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
@@ -288,7 +284,7 @@ internal fun OnlineBalanceGameHost(
             }
             if(phase==GamePhase.REVEAL||phase==GamePhase.FINISHED){
                 MatchStandings(session, state.personal, uid, members, state.personalLoading, vm::refreshPersonal)
-                MyRoundResult(state.personal, onRecords)
+                MyRoundResult(state.personal, onRecords, series = session.gameCount > 1)
                 ContentCard {
                     Text("전체 선택·예측 결과",style=MaterialTheme.typography.titleMedium)
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
