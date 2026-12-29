@@ -381,7 +381,7 @@ fun TalkSullaeApp(
             incomingInviteCode == null && incomingNotification == null
     }
     TalkSullaeTheme(darkTheme = isDark) {
-        PlayUpdateNotice(canPreviewUpdate, installNotice = false)
+        PlayUpdateNotice(canPreviewUpdate)
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
@@ -421,7 +421,6 @@ fun TalkSullaeApp(
                 )
             },
             bottomBar = {
-                PlayUpdateNotice(canPreviewUpdate, installNotice = true)
                 if (route == Main && !profileLoading && !onlineDepth) {
                     MainNavigation(current = mainTab, onSelect = { mainTab = it })
                 }
