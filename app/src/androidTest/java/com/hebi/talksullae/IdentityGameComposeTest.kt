@@ -150,9 +150,42 @@ class IdentityGameComposeTest {
                     "rawScore" to 100L, "seasonPoints" to 35L,
                     "verdicts" to mapOf("토끼" to true, "부엉이" to false, "여우" to false)
                 )
+            ) else if (captured.session.phase == GamePhase.FINISHED) mapOf(
+                "result" to mapOf("rawScore" to 320L, "seasonPoints" to 110L,
+                    "totalScores" to mapOf("player4" to 20L, "player2" to 110L,
+                        "owner" to 320L, "player3" to 230L))
             ) else mapOf("alias" to "고양이", "submitted" to false)
             return captured to personal
         }
+    }
+
+    @Test fun ownerSelectsThreeGamesInTheLobby() {
+        val repo = FakeGameRepo(GamePhase.WAITING)
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineIdentityGameHost("owner", roomId, "친구방", "owner", users, {}, repo)
+            }
+        }
+        compose.waitUntil(6000) { compose.onAllNodesWithTag("game-count-3").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("game-count-3").performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(5000) { repo.lastAction != null }
+        assertEquals(mapOf("kind" to "set_game_count", "gameCount" to 3), repo.lastAction)
+    }
+
+    @Test fun aFinishedGamePresentsTheTopThreeTotals() {
+        val repo = FakeGameRepo(GamePhase.FINISHED)
+        compose.setContent {
+            TalkSullaeTheme(darkTheme = true) {
+                OnlineIdentityGameHost("owner", roomId, "친구방", "owner", users, {}, repo)
+            }
+        }
+        compose.waitUntil(6000) { compose.onAllNodesWithTag("match-final").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("match-final").assertExists()
+        compose.onNodeWithText("320점").assertExists()
+        compose.onNodeWithText("230점").assertExists()
+        compose.onNodeWithText("110점").assertExists()
+        compose.onNodeWithText("20점").assertDoesNotExist()
+        compose.onNodeWithTag("game-count-3").assertDoesNotExist()
     }
 
     @Test
@@ -230,7 +263,7 @@ class IdentityGameComposeTest {
         }
         compose.onNodeWithText("민지 (나)").assertExists()
         compose.onNodeWithText("지훈").assertExists()
-        compose.onNodeWithTag("identity-ready").performClick()
+        compose.onNodeWithTag("identity-ready").performScrollTo().performClick()
         compose.waitUntil(6000) { repo.lastAction != null }
         compose.runOnIdle {
             assertEquals("set_ready",repo.lastAction?.get("kind"))

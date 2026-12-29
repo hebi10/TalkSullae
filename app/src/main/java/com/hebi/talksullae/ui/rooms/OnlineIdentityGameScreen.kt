@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.semantics.contentDescription
@@ -145,6 +144,9 @@ internal fun OnlineIdentityGameHost(
         state.error == null && state.personalError == null && state.info == null &&
         state.pendingAction == null && state.pendingMessage == null && snapshot?.fromCache == false
     val pageScroll = rememberScrollState()
+    LaunchedEffect(snapshot?.session?.sessionId, phase) {
+        if (phase == GamePhase.FINISHED || phase == GamePhase.WAITING) pageScroll.scrollTo(0)
+    }
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
     val pageHeight = maxHeight
     Column(
@@ -224,7 +226,7 @@ internal fun OnlineIdentityGameHost(
                 Surface(Modifier.fillMaxWidth(), color=MaterialTheme.colorScheme.surfaceVariant,
                     shape=RoundedCornerShape(8.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        Text(gamePhaseLabel(phase) + " · 라운드 " + snapshot.session.round,
+                        Text(gamePhaseLabel(phase) + " · " + snapshot.gameProgress,
                             style = MaterialTheme.typography.titleSmall)
                         remaining?.let {
                             Text(gameDeadlineLabel(it), style=MaterialTheme.typography.bodyMedium,
@@ -242,6 +244,9 @@ internal fun OnlineIdentityGameHost(
 
             if (phase == GamePhase.WAITING || phase == GamePhase.READY) {
                 Text("게임 대기실", style = MaterialTheme.typography.titleLarge)
+                GameCountPicker(snapshot, owner = uid == ownerId, enabled = !state.busy && state.pendingAction == null) {
+                    vm.action("set_game_count", mapOf("gameCount" to it))
+                }
                 Text("참가 ${snapshot.participants.size}/10명 · 최소 4명")
                 Text(lobbyReadinessLabel(snapshot.participants.size, snapshot.participants.count { it.ready }, 4, phase, snapshot.fromCache),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -261,7 +266,9 @@ internal fun OnlineIdentityGameHost(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                if (!player) {
+                if (!player && snapshot.gameNumber > 1) {
+                    Text("첫 판에 참가한 멤버만 이어서 플레이할 수 있어요.")
+                } else if (!player) {
                     PrimaryAction("게임 참가", onClick = { vm.action("join") },
                         enabled = !state.busy && state.pendingAction == null,
                         modifier = Modifier.fillMaxWidth().testTag("identity-join"))
@@ -373,18 +380,9 @@ internal fun OnlineIdentityGameHost(
             }
 
             if (phase == GamePhase.REVEAL || phase == GamePhase.FINISHED) {
-                MyRoundResult(state.personal, onRecords)
-                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (phase == GamePhase.FINISHED && !snapshot.fromCache &&
-                        snapshot.publicState["publishedResult"] is String) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null,
-                            modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Text(if (phase == GamePhase.FINISHED) "결과 공개 및 게임 종료" else "정체 공개",
-                        style = MaterialTheme.typography.titleMedium)
-                }
+                MatchStandings(snapshot, state.personal, uid, members, state.personalLoading, vm::retryPersonal)
+                MyRoundResult(state.personal, onRecords, series = snapshot.gameCount > 1)
+                Text("정체 공개", style = MaterialTheme.typography.titleMedium)
                 ContentCard {
                     val result = snapshot.publicState["publishedResult"] as? String
                     if (result == null) {
@@ -403,12 +401,16 @@ internal fun OnlineIdentityGameHost(
                             }
                         }
                     }
-                    if (phase == GamePhase.REVEAL) Text("곧 게임이 최종 종료됩니다.")
+                    if (phase == GamePhase.REVEAL) Text("잠시 후 합산 점수를 공개해요.")
                 }
             }
             if (phase == GamePhase.FINISHED) {
                 Spacer(Modifier.weight(1f))
-                PrimaryAction("게임 목록으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                if (uid == ownerId && roomActiveSessionId == null) {
+                    PrimaryAction("새 게임 만들기", onClick = vm::create, enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth().testTag("identity-create-next"))
+                }
+                OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("게임 목록으로 돌아가기") }
             }
             if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
 

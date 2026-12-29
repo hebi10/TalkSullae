@@ -101,6 +101,7 @@ internal class LiarGameViewModel(private val repository: OnlineGameSessionReposi
         viewModelScope.launch {
             try {
                 val active = repository.findActiveSession(room)
+                    ?: repository.findRecentCompletedSession(room, "liar")
                 if(generation != sessionGeneration || connection != connectionGeneration || roomId != room) return@launch
                 if(active == null){
                     unbind()
@@ -370,7 +371,7 @@ internal class LiarGameViewModel(private val repository: OnlineGameSessionReposi
         val connection = connectionGeneration
         if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
-        if(mutable.value.busy || mutable.value.session != null ||
+        if(mutable.value.busy || mutable.value.session?.session?.phase?.isTerminal == false ||
             mutable.value.otherGameActive) return
         val generation = sessionGeneration
         mutable.update { it.copy(busy = true, error = null) }

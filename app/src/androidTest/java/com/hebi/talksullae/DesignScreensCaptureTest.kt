@@ -329,15 +329,29 @@ class DesignScreensCaptureTest {
         capture("D12_room_icon",tag("room-icon-고양이"),true)
     }
     @Test fun d13Catalog(){
+        val active = mutableStateOf(true)
+        val repo = CaptureGameRepository(roomId, people, "liar", GamePhase.WAITING,
+            gameNumber = 2, gameCount = 3)
         mount(""){
-            OnlineRoomWorkspace(room,"games",{},{}){OnlineGameCatalog(room,{},{})}
+            val current = if (active.value) room.copy(activeGameSessionId = "c".repeat(64)) else room
+            OnlineRoomWorkspace(current,"games",{},{}){OnlineGameCatalog(current,{},{},repo)}
         }
+        capture("D13_active", tag("active-game-resume"), true)
+        compose.runOnIdle { active.value = false }
+        tag("live-game-liar")
         capture("D13_catalog",tag("live-game-card-identity"),true)
         capture("D13_catalog_bottom",tag("live-game-balance"),true)
     }
 
     private fun mountGame(id:String,phase:GamePhase,role:String="citizen",guess:Boolean=false,eliminated:Boolean=false,submitted:Boolean=false){
-        val repo=CaptureGameRepository(roomId,people,id,phase,role,guess,eliminated,submitted)
+        val totals = if (phase != GamePhase.FINISHED) null else when (id) {
+            "identity" -> listOf(760, 430, 580, 310)
+            "liar" -> listOf(340, 220, 220, 120)
+            "forbidden" -> listOf(300, 100, 200, 100)
+            else -> listOf(360, 260, 160, 60)
+        }
+        val repo=CaptureGameRepository(roomId,people,id,phase,role,guess,eliminated,submitted,
+            gameNumber = if (totals != null) 3 else 1, gameCount = 3, totals = totals)
         // These chat hosts own their heading/back action in the signed-in Main route.
         mount(if(id=="identity" || id=="forbidden" || id=="liar")"" else "톡술래"){
             when(id){
@@ -348,7 +362,11 @@ class DesignScreensCaptureTest {
             }
         }
     }
-    @Test fun d14Lobby(){mountGame("identity",GamePhase.WAITING);capture("D14_lobby",tag("identity-ready"),true)}
+    @Test fun d14Lobby(){
+        mountGame("identity",GamePhase.WAITING)
+        capture("D14_count",tag("game-count-3"),true)
+        capture("D14_lobby",tag("identity-ready"),true)
+    }
     @Test fun d15IdentityChat(){
         mountGame("identity",GamePhase.PLAYING)
         capture("D15_identity_chat",label("내 동물 별칭: 고양이"),true)
@@ -367,7 +385,11 @@ class DesignScreensCaptureTest {
         capture("D16_identity_guess",tag("identity-guess-select-토끼"),true)
         capture("D16_identity_guess_bottom",tag("identity-guess-send"),true)
     }
-    @Test fun d17IdentityResult(){mountGame("identity",GamePhase.FINISHED);capture("D17_identity_result",label("정체 공개·결과"),true)}
+    @Test fun d17IdentityResult(){
+        mountGame("identity",GamePhase.FINISHED)
+        capture("D17_podium",tag("match-final"),true)
+        capture("D17_identity_result",label("정체 공개"),true)
+    }
     @Test fun d18Liar(){
         mountGame("liar",GamePhase.PLAYING,role="liar")
         tag("liar-secret-role").assertExists()
@@ -396,7 +418,11 @@ class DesignScreensCaptureTest {
         tag("liar-topic-option-커피").performScrollTo().performClick()
         capture("D20_liar_guess",tag("liar-topic-option-커피"),true)
     }
-    @Test fun d21LiarResult(){mountGame("liar",GamePhase.FINISHED);capture("D21_liar_result",tag("liar-result"),true)}
+    @Test fun d21LiarResult(){
+        mountGame("liar",GamePhase.FINISHED)
+        capture("D21_podium",tag("match-final"),true)
+        capture("D21_liar_result",tag("liar-result"),true)
+    }
     @Test fun d22Forbidden(){
         mountGame("forbidden",GamePhase.PLAYING)
         label("내 금지어는 공개되지 않습니다.").assertExists()
@@ -411,7 +437,11 @@ class DesignScreensCaptureTest {
         assertGameImeViewport("forbidden-game-viewport",send)
     }
     @Test fun d22Eliminated(){mountGame("forbidden",GamePhase.PLAYING,eliminated=true);capture("D22_eliminated",label("금지어를 말해 탈락했습니다. 채팅을 보낼 수 없습니다."),true)}
-    @Test fun d23ForbiddenResult(){mountGame("forbidden",GamePhase.FINISHED);capture("D23_forbidden_result",tag("forbidden-result"),true)}
+    @Test fun d23ForbiddenResult(){
+        mountGame("forbidden",GamePhase.FINISHED)
+        capture("D23_podium",tag("match-final"),true)
+        capture("D23_forbidden_result",tag("forbidden-result"),true)
+    }
     @Test fun d24BalanceChoice(){
         mountGame("balance",GamePhase.PLAYING)
         tag("balance-choice-A").performScrollTo().performClick()
@@ -430,7 +460,11 @@ class DesignScreensCaptureTest {
         val submit=tag("balance-predict-submit").performScrollTo().assertIsDisplayed().assertIsEnabled()
         capture("D25_balance_submit",submit) // Do not submit a game action.
     }
-    @Test fun d26BalanceResult(){mountGame("balance",GamePhase.FINISHED);capture("D26_balance_result",tag("balance-result"),true)}
+    @Test fun d26BalanceResult(){
+        mountGame("balance",GamePhase.FINISHED)
+        capture("D26_podium",tag("match-final"),true)
+        capture("D26_balance_result",tag("balance-result"),true)
+    }
     private val records=RoomRecordsState("2026-11",false,
         ranking=listOf(SeasonRank("owner",420,5,3),SeasonRank("friend1",360,5,2),SeasonRank("friend2",280,4,1)),
         totalGames=12,totalWins=7,bestStreak=3,achievements=setOf("first_game","wins_5","games_10"),

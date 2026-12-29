@@ -220,7 +220,9 @@ async function removeLobbyMember(tx,room,uid){
   const joined=Object.hasOwn(participants,uid);
   delete participants[uid];
   const game=getGameDescriptor(session.gameId,session.rulesVersion);
-  const close=Object.keys(participants).length===0 ||
+  // The roster is fixed once a series has started. Never substitute a player
+  // after scores have been earned, even if the room still meets the minimum.
+  const close=(joined && session.gameNumber>1) || Object.keys(participants).length===0 ||
     (room.get("memberCount")-1<game.minPlayers && room.get("memberCount")>=game.minPlayers);
   if(!joined && !close)return;
   const revision=session.revision+1;

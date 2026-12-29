@@ -294,3 +294,127 @@ test("a kick keeps a playable lobby, invalidates old intent and a day of inactiv
   assert.equal((await room.ref.get()).get("activeGameSessionId"),null);
   assert.equal((await ref.collection("results").get()).size,0);
 });
+
+test("only the host can change the count before play and every player must reconfirm",async()=>{
+  const room=await makeRoom();
+  const {roomId,owner,participants}=room;
+  const {sessionId}=await create(room,"identity");
+  const act=(uid,rev,kind,data)=>action(roomId,sessionId,"identity",uid,rev,kind,data);
+  for(const [i,id] of participants.slice(1).entries())await act(id,i,"join");
+  for(const [i,id] of participants.entries())await act(id,3+i,"set_ready",{ready:true});
+  await assert.rejects(act(participants[1],7,"set_game_count",{gameCount:3}),e=>e.code==="permission-denied");
+  const updated=await act(owner,7,"set_game_count",{gameCount:3});
+  assert.equal(updated.phase,"waiting");
+  const {public:view}=await games.getMyGameSession(db,{...auth(owner),data:{roomId,sessionId}});
+  assert.equal(view.gameNumber,1);
+  assert.equal(view.gameCount,3);
+  assert.ok(Object.values(view.participants).every(p=>!p.ready));
+  await assert.rejects(act(owner,7,"set_ready",{ready:true}),e=>e.code==="aborted");
+  await assert.rejects(act(owner,8,"start"),e=>e.code==="failed-precondition");
+});
+
+for(const gameId of ["identity","liar","forbidden","balance"]){
+  test(gameId+" links independent games, settles each once and restores the total",async()=>{
+    const room=await makeRoom(5);
+    const {roomId,owner}=room;
+    const roster=room.participants.slice(0,4);
+    const observer=room.participants[4];
+    const mode=gameId==="balance"?"async":"realtime";
+    let {sessionId}=await create(room,gameId,mode);
+    let at=BASE_TIME;
+    const totals=Object.fromEntries(roster.map(uid=>[uid,0]));
+    for(let number=1;number<=2;number++){
+      const ref=room.ref.collection("gameSessions").doc(sessionId);
+      const request={roomId,sessionId};
+      let rev=0;
+      const act=async(uid,kind,data={})=>{
+        const next=await action(roomId,sessionId,gameId,uid,rev,kind,data,at);
+        rev=next.revision;
+        return next;
+      };
+      if(number===1){
+        await act(owner,"set_game_count",{gameCount:2});
+        for(const uid of roster.slice(1))await act(uid,"join");
+      }else{
+        const lobby=await ref.get();
+        assert.equal(lobby.get("mode"),mode);
+        assert.equal(lobby.get("round"),1);
+        assert.deepEqual(lobby.get("participants"),Object.fromEntries(roster.map(uid=>[uid,{ready:false}])));
+        assert.equal(lobby.get("submissionCount"),0);
+        assert.deepEqual(lobby.get("publicState"),{});
+        await assert.rejects(act(observer,"join"),e=>e.code==="failed-precondition");
+        await assert.rejects(act(owner,"set_game_count",{gameCount:5}),e=>e.code==="failed-precondition");
+        await assert.rejects(act(owner,"start"),e=>e.code==="failed-precondition");
+      }
+      for(const uid of roster)await act(uid,"set_ready",{ready:true});
+      let state=await act(owner,"start");
+      await assert.rejects(act(owner,"set_game_count",{gameCount:1}),e=>e.code==="failed-precondition");
+      const view=await games.getMyGameSession(db,{...auth(owner),data:request});
+      assert.equal(view.public.gameNumber,number);
+      assert.equal(view.public.gameCount,2);
+      assert.equal(view.personal?.result,undefined);
+      if(gameId==="balance"){
+        for(const uid of roster)await act(uid,"submit",{choice:"A"});
+        await act(owner,"advance");
+        for(const [index,uid] of roster.entries()){
+          const correct=index===0 || index===number;
+          await act(uid,"submit",{choice:{targetUid:roster[(index+1)%4],prediction:correct?"A":"B"}});
+        }
+      }
+      for(let step=0;step<6&&state.phase!=="reveal";step++){
+        at+=DAY;
+        state=await act(owner,"advance");
+      }
+      assert.equal(state.phase,"reveal");
+      const revealed=await games.getMyGameSession(db,{...auth(owner),data:request});
+      assert.equal(revealed.personal.result.totalScores,undefined);
+      const result=(await ref.collection("results").doc("final").get()).data();
+      for(const uid of roster)totals[uid]+=result.scoresByUid[uid];
+      const finish={...auth(owner),data:{roomId,sessionId,gameId,rulesVersion:1,
+        expectedRevision:rev,requestId:requestId(),payload:{kind:"advance"}}};
+      at+=DAY;
+      const finishOnce=()=>games.gameSessionAction(db,finish,productionRules,()=>at);
+      assert.equal((await finishOnce()).phase,"finished");
+      assert.equal((await finishOnce()).deduplicated,true);
+      const me=await games.getMyGameSession(db,{...auth(roster[1]),data:request});
+      assert.equal(me.public.totalScores,undefined);
+      assert.deepEqual(me.personal.result.totalScores,totals);
+      await assert.rejects(games.getMyGameSession(db,{...auth(observer),data:request}),e=>e.code==="permission-denied");
+      const found=await games.findActiveGameSession(db,{...auth(owner),data:{roomId}});
+      if(number===1){
+        assert.ok(found.joined && found.sessionId!==sessionId);
+        sessionId=found.sessionId;
+      }else{
+        assert.equal(found.sessionId,null);
+        const latest=uid=>games.findRecentCompletedGameSession(db,{...auth(uid),data:{roomId,gameId}});
+        assert.equal((await latest(roster[2])).sessionId,sessionId);
+        assert.equal((await latest(observer)).sessionId,null);
+      }
+    }
+    if(gameId==="balance")assert.deepEqual(roster.map(uid=>totals[uid]),[240,140,140,40]);
+    assert.equal((await room.ref.collection("recordSettlements").get()).size,2);
+    assert.equal((await room.ref.collection("gameSessions").get()).size,2);
+  });
+}
+
+test("deadline sweep opens one next lobby and losing a player closes the fixed roster",async()=>{
+  const room=await makeRoom();
+  const {owner,roomId,participants}=room;
+  const {sessionId}=await create(room,"forbidden");
+  let rev=0;
+  const act=(uid,kind,data)=>action(roomId,sessionId,"forbidden",uid,rev++,kind,data);
+  await act(owner,"set_game_count",{gameCount:5});
+  for(const uid of participants.slice(1))await act(uid,"join");
+  for(const uid of participants)await act(uid,"set_ready",{ready:true});
+  await act(owner,"start");
+  await games.expireDueGameSessions(db,productionRules,()=>BASE_TIME+2000000);
+  const sweep=()=>games.expireDueGameSessions(db,productionRules,()=>BASE_TIME+3000000);
+  await Promise.all([sweep(),sweep()]);
+  const id=(await room.ref.get()).get("activeGameSessionId");
+  assert.ok(id && id!==sessionId);
+  assert.equal((await room.ref.collection("gameSessions").get()).size,2);
+  await rooms.leaveRoom(db,{...auth(participants[3]),data:{roomId}});
+  assert.equal((await room.ref.get()).get("activeGameSessionId"),null);
+  assert.equal((await room.ref.collection("gameSessions").doc(id).get()).get("phase"),"cancelled");
+  assert.equal((await room.ref.collection("recordSettlements").get()).size,1);
+});

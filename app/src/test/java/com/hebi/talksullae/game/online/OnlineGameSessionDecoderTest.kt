@@ -82,6 +82,27 @@ class OnlineGameSessionDecoderTest {
     }
 
     @Test
+    fun decodesSeriesSeparatelyFromLiarRevotesAndDefaultsOldSessionsToOneGame() {
+        val legacy = requireNotNull(OnlineGameSessionDecoder.decode(roomId, sessionId, valid()))
+        assertEquals(1, legacy.gameNumber)
+        assertEquals(1, legacy.gameCount)
+        val liar = requireNotNull(OnlineGameSessionDecoder.decode(roomId, sessionId,
+            valid() + mapOf("gameId" to "liar", "round" to 3L, "gameNumber" to 2.0, "gameCount" to 5.0)))
+        assertEquals(2, liar.gameNumber)
+        assertEquals(5, liar.gameCount)
+        assertEquals(3, liar.session.round)
+    }
+
+    @Test
+    fun rejectsInvalidMatchProgressWithoutTreatingItAsOneGame() {
+        for (fields in listOf(
+            mapOf("gameCount" to 0L), mapOf("gameCount" to 6L),
+            mapOf("gameCount" to 2.5), mapOf("gameCount" to "3"),
+            mapOf("gameNumber" to 0L), mapOf("gameNumber" to 3L, "gameCount" to 2L)
+        )) assertNull(OnlineGameSessionDecoder.decode(roomId, sessionId, valid() + fields))
+    }
+
+    @Test
     fun unknownProtocolOrPhaseIsNotDowngradedToPlaying() {
         assertNull(OnlineGameSessionDecoder.decode(roomId, sessionId, valid() + ("schemaVersion" to 2L)))
         assertNull(OnlineGameSessionDecoder.decode(roomId, sessionId, valid() + ("phase" to "admin")))

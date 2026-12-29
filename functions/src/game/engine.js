@@ -164,7 +164,7 @@ function makeRuleRegistry(definitions=[]){
   });
 }
 
-// Only audited identity@1 and liar@1 are activated. Others remain fail-closed.
+// Only reviewed game rules are registered.
 const identityRules=require("./identityRules");
 const liarRules=require("./liarRules");
 const forbiddenRules=require("./forbiddenRules");
@@ -183,6 +183,8 @@ function publicSnapshot(doc){
     phase:doc.phase,
     revision:doc.revision,
     round:doc.round,
+    gameNumber:doc.gameNumber??1,
+    gameCount:doc.gameCount??1,
     participants:doc.participants,
     deadlineEpochMillis:doc.phaseEndsAt?.toMillis?.()||null,
     publicState:validatePhasePublicState(doc.publicState,doc.phase)

@@ -95,20 +95,20 @@ internal fun OnlineBalanceGameHost(
     }
     val remaining=deadline?.let{max(0L,(it-now+999L)/1000L)}
     RequestDueGameAdvance(repo, state.session, uid, remaining)
+    val pageScroll = rememberScrollState()
+    LaunchedEffect(session?.session?.sessionId, phase) {
+        if (phase == GamePhase.FINISHED || phase == GamePhase.WAITING) pageScroll.scrollTo(0)
+    }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
+        Modifier.fillMaxSize().verticalScroll(pageScroll).imePadding()
             .padding(horizontal=16.dp,vertical=12.dp).testTag("balance-game-host"),
         verticalArrangement=Arrangement.spacedBy(12.dp)
     ){
-        Row(Modifier.fillMaxWidth()){
-            Text("밸런스 예측 · $roomName",Modifier.weight(1f),
-                style=MaterialTheme.typography.titleLarge)
-            TextButton(onClick=onBack){Text("게임 목록")}
-        }
-        Text("내 A/B 선택을 제출한 뒤 다른 친구의 선택을 예측합니다.")
+        GameRoomHeader("밸런스 예측", roomName, onBack)
+        if (phase == null) Text("내 A/B 선택을 제출한 뒤 다른 친구의 선택을 예측합니다.")
         if(state.loading)CircularProgressIndicator()
         state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        state.personalError?.let{
+        if (phase != GamePhase.FINISHED) state.personalError?.let{
             Text(it,color=MaterialTheme.colorScheme.error)
             TextButton(onClick=vm::refreshPersonal,
                 modifier=Modifier.testTag("balance-personal-retry")){
@@ -122,8 +122,7 @@ internal fun OnlineBalanceGameHost(
                 TextButton(onClick=vm::discardFailedAction){Text("서버 상태 다시 확인")}
             }
         }
-        if (uid == ownerId && !state.loading && !state.otherGameActive && !state.reconnecting &&
-            (session == null || phase == GamePhase.FINISHED || phase == GamePhase.CANCELLED)) {
+        @Composable fun ModeChoice() {
             Text("게임 방식")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
@@ -142,6 +141,8 @@ internal fun OnlineBalanceGameHost(
                 }
             }
         }
+        if (uid == ownerId && !state.loading && !state.otherGameActive && !state.reconnecting &&
+            (session == null || phase == GamePhase.CANCELLED)) ModeChoice()
         RoomGameUpdates(
             roomId, roomActiveSessionId, session,
             waiting = session == null && !state.loading && !state.reconnecting && !state.busy,
@@ -164,12 +165,15 @@ internal fun OnlineBalanceGameHost(
                 .testTag("balance-refresh")){Text("게임 다시 확인")}
         }
         if(session!=null){
-            GamePhasePanel(
-                "상태: ${gamePhaseLabel(phase)} · ${if(mode=="async")"비동기" else "실시간"}",
+            if (phase != GamePhase.FINISHED) GamePhasePanel(
+                "${gamePhaseLabel(phase)} · ${session.gameProgress} · ${if(mode=="async")"비동기" else "실시간"}",
                 remaining,
                 if (session.fromCache) "캐시 상태입니다. 서버 연결을 확인해 주세요." else null
             )
             if(phase==GamePhase.WAITING||phase==GamePhase.READY){
+                GameCountPicker(session, owner = uid == ownerId, enabled = !state.busy && state.pending == null) {
+                    vm.action("set_game_count", mapOf("gameCount" to it))
+                }
                 Text("참가 ${session.participants.size}명 · 최소 2명, 최대 10명")
                 Text("참가·준비 변경 없이 24시간이 지나면 대기실이 닫힙니다.", style = MaterialTheme.typography.bodySmall)
                 Text(lobbyReadinessLabel(session.participants.size, session.participants.count { it.ready }, 2, phase, session.fromCache),
@@ -180,7 +184,9 @@ internal fun OnlineBalanceGameHost(
                         Text(if(player.ready)"준비 완료" else "준비 중")
                     }
                 }
-                if(!member){
+                if (!member && session.gameNumber > 1) {
+                    Text("첫 판에 참가한 멤버만 이어서 플레이할 수 있어요.")
+                } else if (!member) {
                     PrimaryAction("게임 참가",onClick={vm.action("join")},
                         enabled=!state.busy&&state.pending==null,
                         modifier=Modifier.fillMaxWidth().testTag("balance-join"))
@@ -277,7 +283,8 @@ internal fun OnlineBalanceGameHost(
                 }
             }
             if(phase==GamePhase.REVEAL||phase==GamePhase.FINISHED){
-                MyRoundResult(state.personal, onRecords)
+                MatchStandings(session, state.personal, uid, members, state.personalLoading, vm::refreshPersonal)
+                MyRoundResult(state.personal, onRecords, series = session.gameCount > 1)
                 ContentCard {
                     Text("전체 선택·예측 결과",style=MaterialTheme.typography.titleMedium)
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -287,11 +294,12 @@ internal fun OnlineBalanceGameHost(
                 }
                 if(phase==GamePhase.FINISHED){
                     OutlinedButton(onClick=onBack,modifier=Modifier.fillMaxWidth()){Text("게임 목록으로 돌아가기")}
-                    OutlinedButton(
+                    if (roomActiveSessionId == null) OutlinedButton(
                         onClick=vm::refresh,enabled=!state.busy,
                         modifier=Modifier.fillMaxWidth().testTag("balance-next-refresh")
                     ){Text("다음 게임 다시 확인")}
-                    if(uid==ownerId){
+                    if(uid == ownerId && roomActiveSessionId == null){
+                        ModeChoice()
                         PrimaryAction("다음 밸런스 게임 만들기",
                             onClick={vm.create(asyncMode)},enabled=!state.busy,
                             modifier=Modifier.fillMaxWidth().testTag("balance-create-next"))

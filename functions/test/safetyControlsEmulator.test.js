@@ -104,9 +104,12 @@ test("server deletion worker removes user chat, membership, preference and auth 
  await identityRef.set({
    roomId,sessionId:identityRef.id,gameId:"identity",
    phase:"finished",participants:{[member]:{ready:true},[owner]:{ready:true}},createdBy:member,
-   publicState:{publishedResult:"개인 이름 포함 결과"},revision:1
+   readyRevisions:{[member]:1,[owner]:2},
+   publicState:{publishedResult:"개인 이름 포함 결과"},revision:2
  });
- await identityRef.collection("results").doc("final").set({scoresByUid:{[member]:200,[owner]:100}});
+ await identityRef.collection("results").doc("final").set({
+   scoresByUid:{[member]:200,[owner]:100},totalScores:{[member]:580,[owner]:260}
+ });
  await identityRef.collection("privateAssignments").doc(member).set({
    data:{alias:"고양이"}
  });
@@ -138,6 +141,14 @@ test("server deletion worker removes user chat, membership, preference and auth 
  assert.equal(scores[anonymous],200);
  assert.equal(scores[owner],100);
  assert.equal(Object.hasOwn(scores,member),false);
+ const resultRef=identityRef.collection("results").doc("final");
+ const published=(await resultRef.get()).data();
+ assert.deepEqual(published.totalScores,{[anonymous]:580,[owner]:260});
+ assert.deepEqual(publicSession.readyRevisions,{[anonymous]:1,[owner]:2});
+ assert.equal((await safety.processOneAccountDeletion(db,member,{
+   async deleteUser(){assert.fail("must not repeat completed deletion");}
+ })).status,"skipped");
+ assert.deepEqual((await resultRef.get()).data(),published);
  assert.equal((await season.collection("scores").doc(member).get()).exists,false);
  assert.equal((await season.collection("scores").doc(owner).get()).get("seasonPoints"),100);
  assert.equal((await season.get()).get("finalResult.winningScore"),200);

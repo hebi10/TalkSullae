@@ -15,7 +15,9 @@ data class OnlineGameSnapshot(
     val participants: List<GameLobbyPlayer>,
     val publicState: Map<String, Any?>,
     val fromCache: Boolean,
-    val submissionCount: Int? = null
+    val submissionCount: Int? = null,
+    val gameNumber: Int = 1,
+    val gameCount: Int = 1
 )
 
 /**
@@ -50,6 +52,10 @@ object OnlineGameSessionDecoder {
             (mode == GameMode.ASYNC && gameId != "balance")) return null
         val revision = number(data["revision"]) ?: return null
         val round = number(data["round"]) ?: return null
+        // Legacy one-game sessions have no series fields. Liar revotes use round independently.
+        val gameCount = number(data.getOrDefault("gameCount", 1L)) ?: return null
+        val gameNumber = number(data.getOrDefault("gameNumber", 1L)) ?: return null
+        if (gameCount !in 1L..5L || gameNumber !in 1L..gameCount) return null
 
         if (version !in 1..Int.MAX_VALUE.toLong() ||
             round !in 1..Int.MAX_VALUE.toLong()) return null
@@ -94,6 +100,7 @@ object OnlineGameSessionDecoder {
         return OnlineGameSnapshot(
             session = view, mode = mode, participants = players,
             publicState = publicState, fromCache = fromCache,
+            gameNumber = gameNumber.toInt(), gameCount = gameCount.toInt(),
             submissionCount = number(data["submissionCount"])?.takeIf {
                 it in 0L..players.size.toLong()
             }?.toInt()

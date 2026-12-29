@@ -95,6 +95,10 @@ test("create and action requests reject supplied server identities or invalid ve
   const env={roomId,sessionId,gameId:"balance",rulesVersion:1,
     expectedRevision:0,requestId,payload:{kind:"join"}};
   assert.equal(parseAction(env).payload.kind,"join");
+  const count = gameCount => parseAction({...env,payload:{kind:"set_game_count",gameCount}});
+  for (const n of [1,2,3,4,5]) assert.equal(count(n).payload.gameCount,n);
+  for (const n of [0,6,-1,1.5,"3",true,undefined]) assert.throws(()=>count(n));
+  assert.throws(()=>parseAction({...env,payload:{kind:"set_game_count",gameCount:3,totalScores:{me:100}}}));
   for(const change of [
     {score:2000},{uid:"admin"},{rulesVersion:2},{expectedRevision:-1},
     {payload:{kind:"set_ready",ready:"true"}},

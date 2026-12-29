@@ -102,23 +102,23 @@ internal fun OnlineLiarGameHost(
     }
     val remaining = deadline?.let { max(0L,(it - nowMillis + 999L)/1000L) }
     RequestDueGameAdvance(repo, state.session, uid, remaining)
+    val pageScroll = rememberScrollState()
+    LaunchedEffect(snap?.session?.sessionId, phase) {
+        if (phase == GamePhase.FINISHED || phase == GamePhase.WAITING) pageScroll.scrollTo(0)
+    }
 
     GameChatImeWindow()
     // Resize and clip the viewport before measuring the scrolling content.
     Box(Modifier.fillMaxSize().safeDrawingPadding().clipToBounds()
         .testTag("liar-game-viewport")) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("liar-game-host"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text("라이어 채팅 · $roomName", modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onBack) { Text("게임 목록") }
-            }
-            Text("4~10명이 주제에 대해 힌트를 나누고 라이어를 찾아냅니다.",
+            GameRoomHeader("라이어 채팅", roomName, onBack)
+            if (phase == null) Text("4~10명이 주제에 대해 힌트를 나누고 라이어를 찾아냅니다.",
                 style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             if (state.loading) CircularProgressIndicator()
@@ -158,12 +158,15 @@ internal fun OnlineLiarGameHost(
             }
 
             if (snap != null) {
-                GamePhasePanel(
-                    "상태: " + gamePhaseLabel(phase) + " · 라운드 " + snap.session.round,
+                if (phase != GamePhase.FINISHED) GamePhasePanel(
+                    gamePhaseLabel(phase) + " · " + snap.gameProgress,
                     remaining,
                     if (snap.fromCache) "캐시 상태입니다. 서버 동기화를 확인해 주세요." else null
                 )
                 if (phase == GamePhase.WAITING || phase == GamePhase.READY) {
+                    GameCountPicker(snap, owner = uid == ownerId, enabled = !state.busy && state.pendingAction == null) {
+                        vm.action("set_game_count", mapOf("gameCount" to it))
+                    }
                     Text("참가 " + snap.participants.size + "명 / 4~10명")
                     Text("참가·준비 변경 없이 24시간이 지나면 대기실이 닫힙니다.", style = MaterialTheme.typography.bodySmall)
                     Text(lobbyReadinessLabel(snap.participants.size, snap.participants.count { it.ready }, 4, phase, snap.fromCache),
@@ -174,7 +177,9 @@ internal fun OnlineLiarGameHost(
                             Text(if (player.ready) "준비 완료" else "준비 중")
                         }
                     }
-                    if (!participant) {
+                    if (!participant && snap.gameNumber > 1) {
+                        Text("첫 판에 참가한 멤버만 이어서 플레이할 수 있어요.")
+                    } else if (!participant) {
                         PrimaryAction("게임 참가", onClick = { vm.action("join") },
                             enabled = !state.busy && state.pendingAction == null,
                             modifier = Modifier.fillMaxWidth().testTag("liar-join"))
@@ -313,9 +318,10 @@ internal fun OnlineLiarGameHost(
                 }
 
                 if (phase == GamePhase.REVEAL || phase == GamePhase.FINISHED) {
-                    MyRoundResult(state.personal, onRecords)
+                    MatchStandings(snap, state.personal, uid, members, state.personalLoading, vm::retryPersonal)
+                    MyRoundResult(state.personal, onRecords, series = snap.gameCount > 1)
                     ContentCard {
-                        Text("라이어 공개·최종 결과", style = MaterialTheme.typography.titleMedium)
+                        Text("라이어 공개 · 이번 판 결과", style = MaterialTheme.typography.titleMedium)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(snap.publicState["publishedResult"] as? String ?: "결과를 불러오는 중입니다.",
                             style = MaterialTheme.typography.bodyLarge,
@@ -323,7 +329,11 @@ internal fun OnlineLiarGameHost(
                     }
                 }
                 if (phase == GamePhase.FINISHED) {
-                    PrimaryAction("게임 목록으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                    if (uid == ownerId && roomActiveSessionId == null) {
+                        PrimaryAction("새 게임 만들기", onClick = vm::create, enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth().testTag("liar-create-next"))
+                    }
+                    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("게임 목록으로 돌아가기") }
                 }
                 if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
 

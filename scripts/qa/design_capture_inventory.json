@@ -126,11 +126,19 @@
       "dataType": "compose-fixture"
     },
     {
+      "name": "D13_active",
+      "dataType": "compose-fixture"
+    },
+    {
       "name": "D13_catalog",
       "dataType": "compose-fixture"
     },
     {
       "name": "D13_catalog_bottom",
+      "dataType": "compose-fixture"
+    },
+    {
+      "name": "D14_count",
       "dataType": "compose-fixture"
     },
     {
@@ -151,6 +159,10 @@
     },
     {
       "name": "D16_identity_guess_bottom",
+      "dataType": "compose-fixture"
+    },
+    {
+      "name": "D17_podium",
       "dataType": "compose-fixture"
     },
     {
@@ -182,6 +194,10 @@
       "dataType": "compose-fixture"
     },
     {
+      "name": "D21_podium",
+      "dataType": "compose-fixture"
+    },
+    {
       "name": "D21_liar_result",
       "dataType": "compose-fixture"
     },
@@ -202,6 +218,10 @@
       "dataType": "compose-fixture"
     },
     {
+      "name": "D23_podium",
+      "dataType": "compose-fixture"
+    },
+    {
       "name": "D23_forbidden_result",
       "dataType": "compose-fixture"
     },
@@ -219,6 +239,10 @@
     },
     {
       "name": "D25_balance_submit",
+      "dataType": "compose-fixture"
+    },
+    {
+      "name": "D26_podium",
       "dataType": "compose-fixture"
     },
     {

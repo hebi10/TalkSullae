@@ -467,13 +467,16 @@ internal fun RoomRecordsContent(
     }
 }
 
-internal fun competitionRanks(items: List<SeasonRank>): List<Pair<Int, SeasonRank>> {
-    val sorted = items.sortedWith(compareByDescending<SeasonRank> { it.points }.thenBy { it.uid })
+internal fun competitionRanks(items: List<SeasonRank>): List<Pair<Int, SeasonRank>> =
+    ranksByPoints(items, SeasonRank::points, SeasonRank::uid)
+
+internal fun <T> ranksByPoints(items: List<T>, points: (T) -> Long, uid: (T) -> String): List<Pair<Int, T>> {
+    val sorted = items.sortedWith(compareByDescending<T> { points(it) }.thenBy { uid(it) })
     var rank = 0
     var previous: Long? = null
     return sorted.mapIndexed { index, item ->
-        if (item.points != previous) rank = index + 1
-        previous = item.points
+        if (points(item) != previous) rank = index + 1
+        previous = points(item)
         rank to item
     }
 }
