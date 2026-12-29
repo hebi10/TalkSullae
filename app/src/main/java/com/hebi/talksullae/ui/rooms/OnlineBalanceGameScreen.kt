@@ -67,7 +67,9 @@ internal fun OnlineBalanceGameHost(
     val options=(session?.publicState?.get("options") as? List<*>)
         ?.mapNotNull{it as? String}.orEmpty()
     val mode=session?.mode?.wireValue
-    var asyncMode by remember {mutableStateOf(false)}
+    var asyncMode by remember(session?.session?.sessionId) {
+        mutableStateOf(mode == "async")
+    }
     var choice by remember(session?.session?.sessionId,phase){mutableStateOf("")}
     var target by remember(session?.session?.sessionId,phase){mutableStateOf("")}
     var prediction by remember(session?.session?.sessionId,phase){mutableStateOf("")}
@@ -102,29 +104,40 @@ internal fun OnlineBalanceGameHost(
             }
         }
         state.info?.let{Text(it)}
-        if(state.pending!=null&&!state.busy){
+        if (state.pending != null && !state.busy && !state.reconnecting){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 TextButton(onClick=vm::retryAction){Text("같은 요청 재시도")}
                 TextButton(onClick=vm::discardFailedAction){Text("서버 상태 다시 확인")}
             }
         }
-        if(state.otherGameActive){
+        if (uid == ownerId && !state.loading && !state.otherGameActive && !state.reconnecting &&
+            (session == null || phase == GamePhase.FINISHED || phase == GamePhase.CANCELLED)) {
+            Text("게임 방식")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { asyncMode = false },
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("balance-mode-realtime")
+                ) {
+                    Text("실시간" + if (!asyncMode) " · 선택됨" else "")
+                }
+                OutlinedButton(
+                    onClick = { asyncMode = true },
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("balance-mode-async")
+                ) {
+                    Text("비동기" + if (asyncMode) " · 선택됨" else "")
+                }
+            }
+        }
+        if (state.reconnecting) {
+            Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
+        } else if (state.otherGameActive) {
             Text("다른 게임이 진행 중입니다. 해당 게임 종료 후 시작해 주세요.")
             OutlinedButton(onClick=vm::refresh){Text("게임 다시 확인")}
         }else if(!state.loading&&session==null){
             Text("진행 중인 밸런스 게임이 없습니다.")
             if(uid==ownerId){
-                Text("게임 방식")
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedButton(onClick={asyncMode=false},
-                        modifier=Modifier.testTag("balance-mode-realtime")){
-                        Text("실시간"+if(!asyncMode)" · 선택됨" else "")
-                    }
-                    OutlinedButton(onClick={asyncMode=true},
-                        modifier=Modifier.testTag("balance-mode-async")){
-                        Text("비동기"+if(asyncMode)" · 선택됨" else "")
-                    }
-                }
                 PrimaryAction("새 밸런스 게임 만들기",onClick={vm.create(asyncMode)},
                     enabled=!state.busy,modifier=Modifier.fillMaxWidth()
                         .testTag("balance-create"))

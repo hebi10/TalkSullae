@@ -1,5 +1,7 @@
 package com.hebi.talksullae
 
+import com.hebi.talksullae.game.online.GameReadError
+
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -33,7 +35,8 @@ class BalanceGameComposeTest {
         CloudMember("friend","지훈","active")
     )
     private inner class Fake(private val phase:GamePhase,
-        private val gameId:String="balance",private val submitted:Boolean=false
+        private val gameId:String="balance",private val submitted:Boolean=false,
+        private val mode:GameMode=GameMode.REALTIME
     ):OnlineGameSessionRepository {
         @Volatile var lastAction:Map<String,Any>?=null
         @Volatile var createdMode:String?=null
@@ -41,7 +44,7 @@ class BalanceGameComposeTest {
         private fun snapshot()=OnlineGameSnapshot(
             session=GameSessionView(roomId,sessionId,gameId,1,phase,1L,1,
                 System.currentTimeMillis()+60000),
-            mode=GameMode.REALTIME,
+            mode=mode,
             participants=people.map{GameLobbyPlayer(it.uid,phase!=GamePhase.WAITING)},
             publicState=mapOf("options" to listOf("평생 여름","평생 겨울"),
                 "notice" to if(phase==GamePhase.PLAYING)"choose" else "predict",
@@ -50,12 +53,12 @@ class BalanceGameComposeTest {
             fromCache=false
         )
         override fun watchSession(roomId:String,sessionId:String,
-            onResult:(OnlineGameSnapshot?)->Unit,onError:(String)->Unit):ListenerRegistration {
+            onResult:(OnlineGameSnapshot?)->Unit,onError: (GameReadError)->Unit):ListenerRegistration {
             onResult(snapshot())
             return listener()
         }
         override fun watchIdentityMessages(roomId:String,sessionId:String,
-            onPage:(IdentityChatPage)->Unit,onError:(String)->Unit):ListenerRegistration=listener()
+            onPage:(IdentityChatPage)->Unit,onError: (GameReadError)->Unit):ListenerRegistration=listener()
         override suspend fun loadOlderIdentityMessages(roomId:String,sessionId:String,
             cursor:DocumentSnapshot):IdentityChatPage=IdentityChatPage(emptyList(),null,false)
         override suspend fun sendIdentityMessage(roomId:String,sessionId:String,
@@ -129,7 +132,7 @@ class BalanceGameComposeTest {
         }
         assertEquals(0,compose.onAllNodesWithTag("balance-own-submit").fetchSemanticsNodes().size)
     }    @Test fun completedAsyncSessionCanBeReopenedAndShowsFinalResults(){
-        val repo=Fake(GamePhase.FINISHED)
+        val repo=Fake(GamePhase.FINISHED,mode=GameMode.ASYNC)
         mount(repo)
         compose.waitUntil(8000){
             compose.onAllNodesWithTag("balance-result").fetchSemanticsNodes().isNotEmpty()
@@ -147,6 +150,41 @@ class BalanceGameComposeTest {
         }
         compose.onNodeWithTag("balance-cancelled-create").assertExists()
         compose.onNodeWithTag("balance-cancelled-refresh").assertExists()
+    }
+
+    @Test fun nextGamePreservesAsyncModeAfterReopeningCompletedGame() {
+        val repo = Fake(GamePhase.FINISHED, mode = GameMode.ASYNC)
+        mount(repo)
+        compose.waitUntil(8000) {
+            compose.onAllNodesWithTag("balance-create-next").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("balance-create-next").performScrollTo().performClick()
+        compose.waitUntil(8000) { repo.createdMode != null }
+        compose.runOnIdle { assertEquals("async", repo.createdMode) }
+    }
+
+    @Test fun completedGameAllowsChoosingAsyncForNextGame() {
+        val repo = Fake(GamePhase.FINISHED)
+        mount(repo)
+        compose.waitUntil(8000) {
+            compose.onAllNodesWithTag("balance-mode-async").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("balance-mode-async").performScrollTo().performClick()
+        compose.onNodeWithTag("balance-create-next").performScrollTo().performClick()
+        compose.waitUntil(8000) { repo.createdMode != null }
+        compose.runOnIdle { assertEquals("async", repo.createdMode) }
+    }
+
+    @Test fun cancelledGameAllowsChoosingRealtimeBeforeRestart() {
+        val repo = Fake(GamePhase.CANCELLED, mode = GameMode.ASYNC)
+        mount(repo)
+        compose.waitUntil(8000) {
+            compose.onAllNodesWithTag("balance-mode-realtime").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("balance-mode-realtime").performScrollTo().performClick()
+        compose.onNodeWithTag("balance-cancelled-create").performScrollTo().performClick()
+        compose.waitUntil(8000) { repo.createdMode != null }
+        compose.runOnIdle { assertEquals("realtime", repo.createdMode) }
     }
 
 }

@@ -159,14 +159,16 @@ internal fun OnlineIdentityGameHost(
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.info?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (state.busy) Text("게임 서버 요청 중…")
-        if (state.pendingAction != null && !state.busy) {
+        if (state.pendingAction != null && !state.busy && !state.reconnecting) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = vm::retryAction) { Text("같은 요청 재시도") }
                 TextButton(onClick = vm::discardFailedAction) { Text("서버 상태 다시 확인") }
             }
         }
 
-        if (state.otherGameActive) {
+        if (state.reconnecting) {
+            Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
+        } else if (state.otherGameActive) {
             Text("이 방에서 다른 게임이 진행 중입니다. 종료한 뒤 너 누구야?를 시작할 수 있습니다.")
             OutlinedButton(onClick = vm::refresh, modifier = Modifier.fillMaxWidth()) {
                 Text("진행 중인 게임 다시 확인")

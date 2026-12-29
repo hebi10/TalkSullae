@@ -100,13 +100,15 @@ internal fun OnlineForbiddenGameHost(
             if(state.loading)CircularProgressIndicator()
             state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
             state.info?.let{Text(it)}
-            if(state.pendingAction!=null&&!state.busy){
+            if (state.pendingAction != null && !state.busy && !state.reconnecting){
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     TextButton(onClick=vm::retryAction){Text("같은 요청 재시도")}
                     TextButton(onClick=vm::discardFailedAction){Text("서버 상태 재확인")}
                 }
             }
-            if(state.otherGameActive){
+            if (state.reconnecting) {
+                Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
+            } else if (state.otherGameActive) {
                 Text("이 방에서 다른 게임이 진행 중입니다. 종료 후 금지어 게임을 시작할 수 있습니다.")
                 OutlinedButton(onClick=vm::refresh,
                     modifier=Modifier.fillMaxWidth()){Text("진행 중인 게임 재조회")}

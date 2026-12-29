@@ -22,6 +22,7 @@ internal data class BalanceGameState(
     val session: OnlineGameSnapshot? = null,
     val personal: Map<*, *>? = null,
     val loading: Boolean = true,
+    val reconnecting: Boolean = false,
     val busy: Boolean = false,
     val personalLoading: Boolean = false,
     val otherGameActive: Boolean = false,
@@ -44,6 +45,7 @@ internal class BalanceGameViewModel(
     private var gameId:String?=null
     private var listener:ListenerRegistration?=null
     private var generation=0L
+    private var connectionGeneration=0L
     private var personalRequestRevision:Long?=null
     private var personalPending=false
 
@@ -61,6 +63,8 @@ internal class BalanceGameViewModel(
         mutable.value=BalanceGameState()
     }
     fun refresh(){
+        val connection = connectionGeneration
+        if (mutable.value.reconnecting) return
         val currentRoom=room?:return
         val token=generation
         mutable.update{it.copy(loading=true,error=null)}
@@ -68,15 +72,26 @@ internal class BalanceGameViewModel(
             try{
                 val found=repository.findActiveSession(currentRoom)
                     ?: repository.findRecentCompletedSession(currentRoom,"balance")
-                if(generation!=token||room!=currentRoom)return@launch
+                if(generation != token || connection != connectionGeneration||room!=currentRoom)return@launch
                 if(found==null){
                     listener?.remove();listener=null;gameId=null
                     mutable.update{BalanceGameState(loading=false)}
                 }else bind(currentRoom,found)
             }catch(e:Exception){
-                if(generation==token)invalidateAccess(e.localizedMessage?:"게임 조회 오류")
+                if(generation == token && connection == connectionGeneration)invalidateAccess(e.localizedMessage?:"게임 조회 오류")
             }
         }
+    }
+    private fun pauseForConnection() {
+        if (mutable.value.reconnecting) return
+        connectionGeneration++
+        personalPending = false
+        personalRequestRevision = null
+        mutable.update { it.copy(
+            session = null, personal = null, personalLoading = false,
+            personalError = null, loading = false, busy = false,
+            reconnecting = true, error = null, info = null
+        ) }
     }
     private fun invalidateAccess(message: String) {
         generation++
@@ -94,14 +109,16 @@ internal class BalanceGameViewModel(
         val token=generation
         listener=repository.watchSession(currentRoom,id,{snap->
             if(generation!=token||gameId!=id)return@watchSession
-            if(snap==null || snap.fromCache){
+            if(snap==null){
                 invalidateAccess("게임 세션 또는 접근 권한을 확인할 수 없습니다.")
+            }else if(snap.fromCache){
+                pauseForConnection()
             }else if(snap.session.gameId!="balance"){
                 mutable.update{BalanceGameState(loading=false,otherGameActive=true)}
             }else{
                 val member=snap.participants.any{it.uid==uid}
                 mutable.update{it.copy(
-                    session=snap,loading=false,otherGameActive=false,
+                    session=snap,loading=false,otherGameActive=false,reconnecting=false,
                     personal=if(member)it.personal else null,
                     error=null
                 )}
@@ -109,7 +126,8 @@ internal class BalanceGameViewModel(
             }
         },{error->
             if(generation==token&&gameId==id){
-                invalidateAccess(error)
+                if (error.waitingForServer) pauseForConnection()
+                else invalidateAccess(error.message)
             }
         })
     }
@@ -119,6 +137,8 @@ internal class BalanceGameViewModel(
         refreshPersonal(currentRoom,id,generation)
     }
     private fun refreshPersonal(currentRoom:String,id:String,token:Long){
+        val connection = connectionGeneration
+        if (mutable.value.reconnecting) return
         val revision=mutable.value.session?.session?.revision?:return
         if(mutable.value.personalLoading){
             if(personalRequestRevision!=revision)personalPending=true
@@ -129,7 +149,7 @@ internal class BalanceGameViewModel(
         viewModelScope.launch {
             try{
                 val (returned,personal)=repository.restoreMySession(currentRoom,id)
-                if(generation==token&&gameId==id){
+                if(generation == token && connection == connectionGeneration&&gameId==id){
                     val current=mutable.value.session?.session
                     if(current?.revision!=revision) personalPending=true
                     else if(returned.session.revision!=revision)
@@ -137,10 +157,10 @@ internal class BalanceGameViewModel(
                     else mutable.update{it.copy(personal=personal,personalError=null)}
                 }
             }catch(_:Exception){
-                if(generation==token&&gameId==id)
+                if(generation == token && connection == connectionGeneration&&gameId==id)
                     mutable.update{it.copy(personalError="나의 선택을 불러오지 못했습니다. 다시 시도해 주세요.")}
             }finally{
-                if(generation==token&&gameId==id){
+                if(generation == token && connection == connectionGeneration&&gameId==id){
                     personalRequestRevision=null
                     mutable.update{it.copy(personalLoading=false)}
                     if(personalPending){
@@ -152,6 +172,8 @@ internal class BalanceGameViewModel(
         }
     }
     fun create(asyncMode:Boolean){
+        val connection = connectionGeneration
+        if (mutable.value.reconnecting) return
         val currentRoom=room?:return
         val prior=mutable.value.session?.session?.phase
         if(mutable.value.busy||
@@ -163,13 +185,13 @@ internal class BalanceGameViewModel(
             try{
                 val id=repository.createSession(currentRoom,"balance",
                     if(asyncMode)"async" else "realtime",UUID.randomUUID().toString())
-                if(token==generation&&room==currentRoom)bind(currentRoom,id)
+                if(token == generation && connection == connectionGeneration&&room==currentRoom)bind(currentRoom,id)
             }catch(e:Exception){
-                if(token==generation)mutable.update{
+                if(token == generation && connection == connectionGeneration)mutable.update{
                     it.copy(error=e.localizedMessage?:"게임 생성에 실패했습니다.")
                 }
             }finally{
-                if(token==generation)mutable.update{it.copy(busy=false)}
+                if(token == generation && connection == connectionGeneration)mutable.update{it.copy(busy=false)}
             }
         }
     }
@@ -191,6 +213,8 @@ internal class BalanceGameViewModel(
         refresh()
     }
     private fun submit(task:BalancePendingAction){
+        val connection = connectionGeneration
+        if (mutable.value.reconnecting) return
         val currentRoom=room?:return
         val id=gameId?:return
         val token=generation
@@ -199,7 +223,7 @@ internal class BalanceGameViewModel(
             try{
                 val newRevision=repository.submitAction(currentRoom,id,"balance",
                     task.rulesVersion,task.revision,task.requestId,task.payload)
-                if(token==generation&&gameId==id){
+                if(token == generation && connection == connectionGeneration&&gameId==id){
                     mutable.update{it.copy(pending=null,error=null)}
                     if(task.kind=="submit"){
                         try{
@@ -213,7 +237,7 @@ internal class BalanceGameViewModel(
                     refreshPersonal(currentRoom,id,token)
                 }
             }catch(e:Exception){
-                if(token==generation&&gameId==id){
+                if(token == generation && connection == connectionGeneration&&gameId==id){
                     if(e.isRejectedGameAction()){
                         mutable.update{it.copy(pending=null,info=e.localizedMessage)}
                         refresh()
@@ -223,7 +247,7 @@ internal class BalanceGameViewModel(
                     }
                 }
             }finally{
-                if(token==generation)mutable.update{it.copy(busy=false)}
+                if(token == generation && connection == connectionGeneration)mutable.update{it.copy(busy=false)}
             }
         }
     }

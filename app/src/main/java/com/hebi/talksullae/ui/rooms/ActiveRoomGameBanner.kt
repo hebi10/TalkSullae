@@ -50,7 +50,7 @@ internal fun ActiveRoomGameBanner(
     DisposableEffect(roomId, sessionId, repo) {
         val listener = repo.watchSession(roomId, sessionId,
             onResult = { snapshot = it; error = null },
-            onError = { error = it; snapshot = null }
+            onError = { error = it.message; snapshot = null }
         )
         onDispose { listener.remove() }
     }

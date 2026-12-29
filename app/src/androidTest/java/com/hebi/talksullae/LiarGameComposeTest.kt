@@ -1,5 +1,7 @@
 package com.hebi.talksullae
 
+import com.hebi.talksullae.game.online.GameReadError
+
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -76,7 +78,7 @@ class LiarGameComposeTest {
 
         override fun watchSession(
             roomId: String, sessionId: String,
-            onResult: (OnlineGameSnapshot?) -> Unit, onError: (String) -> Unit
+            onResult: (OnlineGameSnapshot?) -> Unit, onError: (GameReadError) -> Unit
         ): ListenerRegistration {
             onResult(snapshot())
             return listener()
@@ -84,7 +86,7 @@ class LiarGameComposeTest {
 
         override fun watchIdentityMessages(
             roomId: String,sessionId: String,
-            onPage: (IdentityChatPage) -> Unit,onError: (String) -> Unit
+            onPage: (IdentityChatPage) -> Unit,onError: (GameReadError) -> Unit
         ): ListenerRegistration = listener()
 
         override suspend fun loadOlderIdentityMessages(
@@ -97,7 +99,7 @@ class LiarGameComposeTest {
 
         override fun watchLiarMessages(
             roomId: String,sessionId: String,
-            onPage: (LiarChatPage) -> Unit,onError: (String) -> Unit
+            onPage: (LiarChatPage) -> Unit,onError: (GameReadError) -> Unit
         ): ListenerRegistration {
             onPage(LiarChatPage(
                 messages = listOf(LiarChatMessage("one","friend1","안녕하세요",System.currentTimeMillis())),

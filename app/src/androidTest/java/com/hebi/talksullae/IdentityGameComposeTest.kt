@@ -1,5 +1,7 @@
 package com.hebi.talksullae
 
+import com.hebi.talksullae.game.online.GameReadError
+
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -77,7 +79,7 @@ class IdentityGameComposeTest {
         override fun watchSession(
             roomId: String, sessionId: String,
             onResult: (OnlineGameSnapshot?) -> Unit,
-            onError: (String) -> Unit
+            onError: (GameReadError) -> Unit
         ): ListenerRegistration {
             onSession = onResult
             onResult(snapshot())
@@ -87,7 +89,7 @@ class IdentityGameComposeTest {
         override fun watchIdentityMessages(
             roomId: String, sessionId: String,
             onPage: (IdentityChatPage) -> Unit,
-            onError: (String) -> Unit
+            onError: (GameReadError) -> Unit
         ): ListenerRegistration {
             onPage(IdentityChatPage(
                 messages = listOf(
