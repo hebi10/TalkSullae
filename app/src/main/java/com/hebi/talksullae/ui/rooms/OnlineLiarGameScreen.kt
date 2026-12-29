@@ -54,7 +54,8 @@ internal fun OnlineLiarGameHost(
     members: List<CloudMember>,
     onBack: () -> Unit,
     repository: OnlineGameSessionRepository? = null,
-    onRecords: (() -> Unit)? = null
+    onRecords: (() -> Unit)? = null,
+    roomAccessConfirmed: Boolean = true
 ) {
     val repo = remember(repository) { repository ?: FirestoreOnlineGameSessionRepository() }
     val factory = remember(repo) {
@@ -68,6 +69,14 @@ internal fun OnlineLiarGameHost(
     DisposableEffect(vm, uid, roomId) {
         vm.start(roomId, uid)
         onDispose { vm.stop() }
+    }
+    DisposableEffect(vm, roomAccessConfirmed) {
+        vm.setRoomAccessConfirmed(roomAccessConfirmed)
+        onDispose {}
+    }
+    if (!roomAccessConfirmed) {
+        RoomConnectionPending(onBack)
+        return
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snap = state.session
@@ -90,6 +99,7 @@ internal fun OnlineLiarGameHost(
         }
     }
     val remaining = deadline?.let { max(0L,(it - nowMillis + 999L)/1000L) }
+    RequestDueGameAdvance(repo, state.session, uid, remaining)
 
     GameChatImeWindow()
     // Resize and clip the viewport before measuring the scrolling content.

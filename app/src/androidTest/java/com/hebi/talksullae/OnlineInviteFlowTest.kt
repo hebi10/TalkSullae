@@ -1,5 +1,7 @@
 package com.hebi.talksullae
 
+import com.hebi.talksullae.firebase.RoomReadError
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -50,19 +52,22 @@ class OnlineInviteFlowTest {
             override fun remove() = Unit
         }
         override fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit,
-                                  onError: (String) -> Unit): ListenerRegistration {
+                                  onError: (RoomReadError) -> Unit): ListenerRegistration {
             onRoomsChanged = onResult
             onResult(emptyList())
             return listener()
         }
         override fun watchRoom(roomId: String, onResult: (CloudRoom?) -> Unit,
-                               onError: (String) -> Unit): ListenerRegistration {
+                               onError: (RoomReadError) -> Unit): ListenerRegistration {
             watchedRoomId = roomId
             onResult(CloudRoom(roomId, "친구 게임방", "", ownerId, 1, 0, requiresApproval))
             return listener()
         }
         override fun watchMembers(roomId: String, onResult: (List<CloudMember>) -> Unit,
-                                  onError: (String) -> Unit): ListenerRegistration = listener()
+                                  onError: (RoomReadError) -> Unit): ListenerRegistration {
+            onResult(emptyList())
+            return listener()
+        }
         override suspend fun createRoom(name: String, description: String,
                                         approval: Boolean): String = roomId
         override suspend fun createInvitation(roomId: String): Invitation = error("not used")

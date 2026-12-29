@@ -82,7 +82,8 @@ internal fun OnlineIdentityGameHost(
     members: List<CloudMember>,
     onBack: () -> Unit,
     repository: OnlineGameSessionRepository? = null,
-    onRecords: (() -> Unit)? = null
+    onRecords: (() -> Unit)? = null,
+    roomAccessConfirmed: Boolean = true
 ) {
     val repo = remember(repository) { repository ?: FirestoreOnlineGameSessionRepository() }
     val factory = remember(repo) {
@@ -96,6 +97,14 @@ internal fun OnlineIdentityGameHost(
     DisposableEffect(vm, uid, roomId) {
         vm.start(roomId, uid)
         onDispose { vm.stop() }
+    }
+    DisposableEffect(vm, roomAccessConfirmed) {
+        vm.setRoomAccessConfirmed(roomAccessConfirmed)
+        onDispose {}
+    }
+    if (!roomAccessConfirmed) {
+        RoomConnectionPending(onBack)
+        return
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snapshot = state.session
@@ -120,6 +129,7 @@ internal fun OnlineIdentityGameHost(
         }
     }
     val remaining = deadline?.let { max(0L, (it - nowMillis + 999L) / 1000L) }
+    RequestDueGameAdvance(repo, state.session, uid, remaining)
     val canVote = ownAlias != null && !state.hasSubmitted &&
         guessAliases.size == targets.size && guessAliases.isNotEmpty() &&
         selections.keys.containsAll(guessAliases) &&

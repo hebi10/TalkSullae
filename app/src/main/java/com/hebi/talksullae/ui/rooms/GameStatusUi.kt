@@ -11,6 +11,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.hebi.talksullae.game.online.OnlineGameSessionRepository
+import com.hebi.talksullae.game.online.OnlineGameSnapshot
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hebi.talksullae.design.ContentCard
@@ -47,6 +56,43 @@ internal fun gameDeadlineLabel(seconds: Long): String {
     val minutes = safe / 60
     val rest = (safe % 60).toString().padStart(2, '0')
     return "남은 시간 $minutes:$rest · 서버 마감 기준"
+}
+
+// Only ask the server to advance. Its clock, membership and revision checks
+// decide whether the stage can end. Stagger callers to avoid a burst at zero.
+@Composable
+internal fun RequestDueGameAdvance(
+    repository: OnlineGameSessionRepository,
+    snapshot: OnlineGameSnapshot?,
+    uid: String,
+    remainingSeconds: Long?
+) {
+    if (snapshot == null || snapshot.fromCache || remainingSeconds != 0L) return
+    val session = snapshot.session
+    val deadline = session.deadlineEpochMillis ?: return
+    if (session.phase == GamePhase.WAITING || session.phase == GamePhase.READY ||
+        session.phase.isTerminal) return
+    val slot = snapshot.participants.map { it.uid }.sorted().indexOf(uid)
+    if (slot < 0) return
+    val current = rememberUpdatedState(session)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(repository, uid, session.roomId, session.sessionId, session.phase, session.round, deadline) {
+        delay(250L + slot * 1250L)
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            System.currentTimeMillis() < deadline) return@LaunchedEffect
+        val latest = current.value
+        try {
+            repository.submitAction(
+                latest.roomId, latest.sessionId, latest.gameId, latest.rulesVersion,
+                latest.revision, UUID.randomUUID().toString(), mapOf("kind" to "advance")
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Another player may have advanced already. The server sweep remains
+            // the fallback for clock skew, interrupted clients and offline rooms.
+        }
+    }
 }
 
 @Composable

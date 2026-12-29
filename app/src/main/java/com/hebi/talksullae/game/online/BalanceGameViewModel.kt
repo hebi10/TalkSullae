@@ -46,6 +46,7 @@ internal class BalanceGameViewModel(
     private var listener:ListenerRegistration?=null
     private var generation=0L
     private var connectionGeneration=0L
+    private var roomAccessConfirmed = true
     private var personalRequestRevision:Long?=null
     private var personalPending=false
 
@@ -56,6 +57,7 @@ internal class BalanceGameViewModel(
         refresh()
     }
     fun stop(){
+        roomAccessConfirmed = true
         generation++
         listener?.remove();listener=null
         room=null;uid=null;gameId=null
@@ -64,7 +66,7 @@ internal class BalanceGameViewModel(
     }
     fun refresh(){
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val currentRoom=room?:return
         val token=generation
         mutable.update{it.copy(loading=true,error=null)}
@@ -82,6 +84,27 @@ internal class BalanceGameViewModel(
             }
         }
     }
+    fun setRoomAccessConfirmed(confirmed: Boolean) {
+        if (roomAccessConfirmed == confirmed) return
+        roomAccessConfirmed = confirmed
+        if (!confirmed) {
+            pauseForConnection()
+            return
+        }
+        if (!mutable.value.reconnecting) return
+        val currentRoom = room ?: return
+        val id = gameId
+        if (id == null) {
+            mutable.update { it.copy(reconnecting = false) }
+            refresh()
+            return
+        }
+        generation++
+        listener?.remove()
+        listener = null
+        bind(currentRoom, id)
+    }
+
     private fun pauseForConnection() {
         if (mutable.value.reconnecting) return
         connectionGeneration++
@@ -104,14 +127,18 @@ internal class BalanceGameViewModel(
             mutable.update{it.copy(loading=false)}
             return
         }
+        val sameSession = gameId == id
         listener?.remove();listener=null;gameId=id
-        mutable.update{BalanceGameState(loading=true)}
+        mutable.update {
+            if (sameSession) it.copy(loading = true)
+            else BalanceGameState(loading = true)
+        }
         val token=generation
         listener=repository.watchSession(currentRoom,id,{snap->
             if(generation!=token||gameId!=id)return@watchSession
             if(snap==null){
                 invalidateAccess("게임 세션 또는 접근 권한을 확인할 수 없습니다.")
-            }else if(snap.fromCache){
+            }else if(!roomAccessConfirmed || snap.fromCache){
                 pauseForConnection()
             }else if(snap.session.gameId!="balance"){
                 mutable.update{BalanceGameState(loading=false,otherGameActive=true)}
@@ -138,7 +165,7 @@ internal class BalanceGameViewModel(
     }
     private fun refreshPersonal(currentRoom:String,id:String,token:Long){
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val revision=mutable.value.session?.session?.revision?:return
         if(mutable.value.personalLoading){
             if(personalRequestRevision!=revision)personalPending=true
@@ -173,7 +200,7 @@ internal class BalanceGameViewModel(
     }
     fun create(asyncMode:Boolean){
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val currentRoom=room?:return
         val prior=mutable.value.session?.session?.phase
         if(mutable.value.busy||
@@ -214,7 +241,7 @@ internal class BalanceGameViewModel(
     }
     private fun submit(task:BalancePendingAction){
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val currentRoom=room?:return
         val id=gameId?:return
         val token=generation

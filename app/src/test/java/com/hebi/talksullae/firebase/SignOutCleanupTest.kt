@@ -31,7 +31,8 @@ class SignOutCleanupTest {
             )
             fail("Expected cancellation")
         } catch (actual: CancellationException) {
-            assertSame(cancellation, actual)
+            // Coroutine stacktrace recovery can copy an exception across suspension.
+            assertEquals(cancellation.message, actual.message)
         }
         assertEquals(listOf("auth", "drafts"), cleared)
     }

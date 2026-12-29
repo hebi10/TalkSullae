@@ -44,9 +44,15 @@ class IdentityGameComposeTest {
 
     private inner class FakeGameRepo(
         private var phase: GamePhase, private val failFirstRestore: Boolean = false,
-        private val deferFirstRestore: Boolean = false
+        private val deferFirstRestore: Boolean = false,
+        private val deadline: Long = System.currentTimeMillis() + 60_000L
     ) : OnlineGameSessionRepository {
         @Volatile var restoreAttempts = 0
+        @Volatile var advanceCalls = 0
+        fun updateRevision() {
+            revision++
+            onSession?.invoke(snapshot())
+        }
         private var revision: Long = 1L
         private var onSession: ((OnlineGameSnapshot?) -> Unit)? = null
         private val firstRestoreGate = CompletableDeferred<Unit>()
@@ -65,7 +71,7 @@ class IdentityGameComposeTest {
             session = GameSessionView(
                 roomId = roomId, sessionId = sessionId, gameId = "identity",
                 rulesVersion = 1, phase = phase, revision = revision, round = 1,
-                deadlineEpochMillis = System.currentTimeMillis()+60000
+                deadlineEpochMillis = deadline
             ),
             mode = GameMode.REALTIME,
             participants = users.map { GameLobbyPlayer(it.uid, true) },
@@ -125,6 +131,7 @@ class IdentityGameComposeTest {
             rulesVersion: Int, revision: Long, requestId: String,
             action: Map<String, Any>
         ): Long {
+            if (action["kind"] == "advance") advanceCalls++
             lastAction = action
             return revision+1
         }
@@ -146,6 +153,43 @@ class IdentityGameComposeTest {
             ) else mapOf("alias" to "고양이", "submitted" to false)
             return captured to personal
         }
+    }
+
+    @Test
+    fun expiredChatAsksTheServerOnceWithoutChangingTheLocalPhase() {
+        val repo = FakeGameRepo(GamePhase.PLAYING, deadline = System.currentTimeMillis() - 1000L)
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineIdentityGameHost(
+                    uid = "owner", roomId = roomId, roomName = "친구방",
+                    ownerId = "owner", members = users, onBack = {}, repository = repo
+                )
+            }
+        }
+        compose.waitUntil(8000) { repo.advanceCalls == 1 }
+        compose.runOnIdle { repo.updateRevision() }
+        compose.waitUntil(8000) { repo.restoreAttempts >= 2 }
+        compose.mainClock.advanceTimeBy(2000L)
+        compose.onNodeWithTag("identity-chat-input").assertExists()
+        compose.runOnIdle { assertEquals(1, repo.advanceCalls) }
+    }
+
+    @Test
+    fun spectatorCannotRequestAnAdvanceWhenTheTimerExpires() {
+        val repo = FakeGameRepo(GamePhase.PLAYING, deadline = System.currentTimeMillis() - 1000L)
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineIdentityGameHost(
+                    uid = "observer", roomId = roomId, roomName = "친구방",
+                    ownerId = "owner", members = users, onBack = {}, repository = repo
+                )
+            }
+        }
+        compose.waitUntil(8000) {
+            compose.onAllNodesWithText("시간 종료 · 서버 결과 확인 중").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeBy(6000L)
+        compose.runOnIdle { assertEquals(0, repo.advanceCalls) }
     }
 
     @Test

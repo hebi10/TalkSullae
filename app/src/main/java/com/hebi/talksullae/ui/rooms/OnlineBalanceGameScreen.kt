@@ -44,7 +44,8 @@ internal fun OnlineBalanceGameHost(
     uid:String,roomId:String,roomName:String,ownerId:String,
     members:List<CloudMember>,onBack:()->Unit,
     repository:OnlineGameSessionRepository?=null,
-    onRecords: (() -> Unit)? = null
+    onRecords: (() -> Unit)? = null,
+    roomAccessConfirmed: Boolean = true
 ){
     val repo=remember(repository){repository?:FirestoreOnlineGameSessionRepository()}
     val factory=remember(repo){
@@ -58,6 +59,14 @@ internal fun OnlineBalanceGameHost(
     DisposableEffect(vm,uid,roomId){
         vm.start(roomId,uid)
         onDispose{vm.stop()}
+    }
+    DisposableEffect(vm, roomAccessConfirmed) {
+        vm.setRoomAccessConfirmed(roomAccessConfirmed)
+        onDispose {}
+    }
+    if (!roomAccessConfirmed) {
+        RoomConnectionPending(onBack)
+        return
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val session=state.session
@@ -83,6 +92,7 @@ internal fun OnlineBalanceGameHost(
         }
     }
     val remaining=deadline?.let{max(0L,(it-now+999L)/1000L)}
+    RequestDueGameAdvance(repo, state.session, uid, remaining)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
             .padding(horizontal=16.dp,vertical=12.dp).testTag("balance-game-host"),

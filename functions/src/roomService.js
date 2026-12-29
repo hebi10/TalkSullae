@@ -183,7 +183,9 @@ async function requestJoin(db, request) {
     }
     const existing = member.exists ? member.data().status : null;
     if (existing === "removed" || existing === "rejected") {
-      throw new HttpsError("permission-denied", "방장에게 다시 초대를 요청해 주세요.");
+      throw new HttpsError("permission-denied", existing === "removed"
+        ? "이 방에서는 참여가 제한되어 새 초대 코드로도 다시 들어갈 수 없습니다."
+        : "가입 요청이 거절되어 새 초대 코드로도 이 방에 참여할 수 없습니다.");
     }
     if (existing === "active" || existing === "pending") return {roomId,status:existing};
     const pending = room.data().requiresApproval;

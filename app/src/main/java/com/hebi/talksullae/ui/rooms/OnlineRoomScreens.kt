@@ -70,6 +70,7 @@ import com.hebi.talksullae.firebase.OnlineRoomsRepository
 import com.hebi.talksullae.firebase.OnlineRoomsState
 import com.hebi.talksullae.firebase.OnlineRoomsViewModel
 import com.hebi.talksullae.firebase.RoomChatRepository
+import com.hebi.talksullae.game.online.OnlineGameSessionRepository
 import com.hebi.talksullae.design.ProfileAvatar
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -94,6 +95,7 @@ internal fun OnlineRoomsHost(
     onNotificationHandled: () -> Unit = {},
     showClose: Boolean = true,
     allowUpdate: () -> Boolean = { false },
+    gameRepository: OnlineGameSessionRepository? = null,
 ) {
     val repo = remember(repository) { repository ?: CloudRoomsRepository() }
     val factory = remember(uid, repo) {
@@ -126,10 +128,10 @@ internal fun OnlineRoomsHost(
     // Do not automatically loop-retry the same failed request.
     var lastAttemptedDelivery by remember(uid) { mutableStateOf<Pair<String, Long>?>(null) }
     LaunchedEffect(incomingInviteCode, incomingInviteDeliveryId, uid,
-        state.working, state.pendingJoinCode) {
+        state.working, state.reconnecting, state.pendingJoinCode) {
         val incoming = incomingInviteCode
         val key = incoming?.let { it to incomingInviteDeliveryId }
-        if (incoming != null && key != null && !state.working &&
+        if (incoming != null && key != null && !state.working && !state.reconnecting &&
             lastAttemptedDelivery != key && state.pendingJoinCode != incoming
         ) {
             vm.closeRoom()
@@ -137,9 +139,9 @@ internal fun OnlineRoomsHost(
             if (vm.previewInvite(incoming)) lastAttemptedDelivery = key
         }
     }
-    LaunchedEffect(state.createdRoomId, state.selectedId, state.entries) {
+    LaunchedEffect(state.createdRoomId, state.selectedId, state.entries, state.reconnecting) {
         val created = state.createdRoomId
-        if (created != null && state.selectedId == null &&
+        if (created != null && state.selectedId == null && !state.reconnecting &&
             state.entries.any { it.id == created && it.status == "active" }
         ) {
             vm.clearCreatedRoom()
@@ -190,13 +192,13 @@ internal fun OnlineRoomsHost(
     }
 
     var notificationDestination by remember(uid) { mutableStateOf<RoomNotificationTarget?>(null) }
-    LaunchedEffect(incomingNotification, notificationDeliveryId, uid, state.entries, state.loading, state.error, state.working) {
+    LaunchedEffect(incomingNotification, notificationDeliveryId, uid, state.entries, state.loading, state.reconnecting, state.error, state.working) {
         val target = incomingNotification ?: return@LaunchedEffect
         if (target.recipientUid != uid) {
             onNotificationHandled()
             return@LaunchedEffect
         }
-        if (state.loading || state.error != null || state.working) return@LaunchedEffect
+        if (state.loading || state.reconnecting || state.error != null || state.working) return@LaunchedEffect
         if (state.entries.any { it.id == target.roomId && it.status == "active" }) {
             notificationDestination = target
             chatVisible = false
@@ -227,7 +229,7 @@ internal fun OnlineRoomsHost(
     }
 
     fun canShowUpdate(current: OnlineRoomsState): Boolean =
-        allowUpdate() && !current.loading && !current.working && current.error == null &&
+        allowUpdate() && !current.loading && !current.reconnecting && !current.working && current.error == null &&
             current.selectedId == null && current.pendingJoinCode == null && notificationDestination == null &&
             !createVisible && !joinCodeFocused && joinCode.isBlank() && confirmation == null && confirmInviteRoomId == null &&
             revokeInvite == null && editRoomId == null && iconRoomId == null && archiveRoomId == null &&
@@ -244,6 +246,17 @@ internal fun OnlineRoomsHost(
             roomSection != "chat" -> roomSection = "chat"
             else -> vm.closeRoom()
         }
+    }
+
+    if (state.reconnecting &&
+        !(room != null && selected?.status == "active" &&
+            (identityVisible || liarVisible || forbiddenVisible || balanceVisible))) {
+        if (state.selectedId != null) {
+            RoomConnectionPending(onBack = vm::closeRoom, gameOpen = false)
+        } else {
+            RoomConnectionPending(onBack = vm::retry, gameOpen = false, retryList = true)
+        }
+        return
     }
 
     if (room != null && selected?.status == "active" &&
@@ -304,6 +317,8 @@ internal fun OnlineRoomsHost(
         OnlineBalanceGameHost(
             uid = uid,roomId = room.id,roomName = room.name,ownerId = room.ownerId,
             members = state.members.filter { it.status == "active" },
+            repository = gameRepository,
+            roomAccessConfirmed = !state.reconnecting,
             onBack = { balanceVisible = false },
             onRecords = { balanceVisible = false; roomSection = "records" }
         )
@@ -314,6 +329,8 @@ internal fun OnlineRoomsHost(
         OnlineForbiddenGameHost(
             uid = uid,roomId = room.id,roomName = room.name,ownerId = room.ownerId,
             members = state.members.filter { it.status == "active" },
+            repository = gameRepository,
+            roomAccessConfirmed = !state.reconnecting,
             onBack = { forbiddenVisible = false },
             onRecords = { forbiddenVisible = false; roomSection = "records" }
         )
@@ -327,6 +344,8 @@ internal fun OnlineRoomsHost(
             roomName = room.name,
             ownerId = room.ownerId,
             members = state.members.filter { it.status == "active" },
+            repository = gameRepository,
+            roomAccessConfirmed = !state.reconnecting,
             onBack = { liarVisible = false },
             onRecords = { liarVisible = false; roomSection = "records" }
         )
@@ -340,6 +359,8 @@ internal fun OnlineRoomsHost(
             roomName = room.name,
             ownerId = room.ownerId,
             members = state.members.filter { it.status == "active" },
+            repository = gameRepository,
+            roomAccessConfirmed = !state.reconnecting,
             onBack = { identityVisible = false },
             onRecords = { identityVisible = false; roomSection = "records" }
         )
@@ -944,5 +965,21 @@ private fun RoomUnreadBadge(roomId: String, unread: Long) {
         Text("새 메시지 " + if (unread > 99L) "99+" else unread.toString(),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+internal fun RoomConnectionPending(
+    onBack: () -> Unit,
+    gameOpen: Boolean = true,
+    retryList: Boolean = false
+) {
+    Column(
+        Modifier.fillMaxSize().padding(16.dp).testTag("room-connection-waiting"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(if (gameOpen) "게임 연결을 복구하고 있습니다." else "방 정보를 확인하고 있습니다.")
+        Text(if (gameOpen) "연결되면 진행 중인 게임이 다시 표시됩니다." else "잠시 후에도 연결되지 않으면 인터넷 연결을 확인해 주세요.")
+        TextButton(onClick = onBack) { Text(if (retryList) "방 목록 다시 시도" else "돌아가기") }
     }
 }

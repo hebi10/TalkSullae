@@ -61,6 +61,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
     private var oldestCursor: DocumentSnapshot? = null
     private var sessionGeneration: Long = 0
     private var connectionGeneration: Long = 0
+    private var roomAccessConfirmed = true
     private var personalRequestRevision: Long? = null
     private var personalRefreshPending: Boolean = false
 
@@ -73,6 +74,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
     }
 
     fun stop() {
+        roomAccessConfirmed = true
         sessionGeneration++
         personalRequestRevision = null
         personalRefreshPending = false
@@ -91,7 +93,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
 
     fun refresh() {
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         val generation = sessionGeneration
         mutable.update { it.copy(loading = true, error = null) }
@@ -112,6 +114,27 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
                 }
             }
         }
+    }
+
+    fun setRoomAccessConfirmed(confirmed: Boolean) {
+        if (roomAccessConfirmed == confirmed) return
+        roomAccessConfirmed = confirmed
+        if (!confirmed) {
+            pauseForConnection()
+            return
+        }
+        if (!mutable.value.reconnecting) return
+        val room = roomId ?: return
+        val id = sessionId
+        if (id == null) {
+            mutable.update { it.copy(reconnecting = false) }
+            refresh()
+            return
+        }
+        sessionGeneration++
+        sessionListener?.remove()
+        sessionListener = null
+        bind(room, id)
     }
 
     private fun pauseForConnection() {
@@ -172,7 +195,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
             if(generation != sessionGeneration || sessionId != id) return@watchSession
             if(snapshot == null){
                 invalidateAccess("게임 세션이 없어졌습니다.")
-            }else if(snapshot.fromCache){
+            }else if(!roomAccessConfirmed || snapshot.fromCache){
                 pauseForConnection()
             }else{
                 if(snapshot.session.gameId != "identity"){
@@ -314,7 +337,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
 
     fun loadOlder() {
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         val id = sessionId ?: return
         val cursor = oldestCursor ?: return
@@ -345,7 +368,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
 
     fun create() {
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         if(mutable.value.busy || mutable.value.session != null ||
             mutable.value.otherGameActive) return
@@ -395,7 +418,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
 
     private fun submitAction(pending: PendingIdentityAction) {
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         val id = sessionId ?: return
         val generation = sessionGeneration
@@ -457,7 +480,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
 
     private fun submitMessage(pending: PendingIdentityMessage) {
         val connection = connectionGeneration
-        if (mutable.value.reconnecting) return
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         val id = sessionId ?: return
         val generation=sessionGeneration
