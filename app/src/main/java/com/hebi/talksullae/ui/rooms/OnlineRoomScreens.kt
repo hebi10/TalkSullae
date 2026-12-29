@@ -265,7 +265,7 @@ internal fun OnlineRoomsHost(
             !chatVisible && !identityVisible && !liarVisible && !forbiddenVisible && !balanceVisible && !recordsVisible
     val canPresentUpdate = canShowUpdate(state)
     val canInterruptUpdate = { canShowUpdate(vm.state.value) }
-    if (canPresentUpdate) PlayUpdateNotice(canInterruptUpdate, installNotice = false)
+    if (canPresentUpdate) PlayUpdateNotice(canInterruptUpdate)
     BackHandler(enabled = state.selectedId != null) {
         when {
             identityVisible -> identityVisible = false
@@ -421,7 +421,6 @@ internal fun OnlineRoomsHost(
             .testTag("online-rooms-host"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (canPresentUpdate) PlayUpdateNotice(canInterruptUpdate, installNotice = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (inLobby) {
                 LobbyHeading(accountAvatar, Modifier.weight(1f))

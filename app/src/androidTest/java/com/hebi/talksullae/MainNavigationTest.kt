@@ -4,8 +4,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,6 +36,22 @@ class MainNavigationTest {
     private fun tapRoomListItem(tag: String) {
         composeRule.onNodeWithTag("room-list").performScrollToNode(hasTestTag(tag))
         composeRule.onNodeWithTag(tag).assertIsDisplayed().performClick()
+    }
+
+    @Test
+    fun downloadedUpdateOpensInADialogAndCanBeDeferred() {
+        val scenario = composeRule.activityRule.scenario
+        scenario.onActivity { it.intent.putExtra("play_update_preview", "downloaded") }
+        scenario.recreate()
+
+        val installPrompt = hasTestTag("play-update-install") and hasAnyAncestor(isDialog())
+        composeRule.onNode(installPrompt, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("재시작 후 설치").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithText("나중에").assertIsDisplayed().performClick()
+
+        composeRule.onNode(isDialog(), useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("play-update-install").assertDoesNotExist()
+        composeRule.onNodeWithTag("welcome-start").assertExists()
     }
 
     @Test
