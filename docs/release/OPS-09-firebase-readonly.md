@@ -19,7 +19,7 @@ LIVE-01~08의 GitHub 소스 검증과 **현재 배포된** Firebase 프로젝트
 
 ## 판정 및 개인정보
 
-- Cloud Functions 목록을 Firebase 소스 export와 비교하고 누락 함수만 이름으로 기록합니다. **함수 이름이 일치해도 소스 리비전 동일 여부는 증명되지 않습니다.**
+- Cloud Functions 목록을 Firebase 소스 export와 비교하고 누락 함수만 이름으로 기록합니다. [Cloud Functions v2 메타데이터](https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions)에서 소스에 선언된 함수의 리비전 이름, 수정 시각, 활성 여부만 추가로 남깁니다. 명시적인 비활성 상태는 불일치로 처리합니다. 누락된 값은 null로 표시합니다. **함수 이름이나 Cloud Run 리비전만으로 Git 커밋 일치 여부는 확인할 수 없습니다.**
 - Firestore `(default)` 데이터베이스 존재, 필요한 컴포지트 색인 READY 여부, 현재 `cloud.firestore` Rules 소스의 정규화된 일치 여부를 확인합니다. 색인 생성·Rules 게시/수정은 하지 않습니다.
 - 삭제/메시지 만료/게임 자동 마감/신고 대기열 4종 Scheduler 작업 존재와 ENABLED 상태를 확인합니다. 작업을 실행·변경하지 않습니다.
 - 출력 JSON에는 인벤토리 일치 여부·누락 함수/색인 그룹·작업 상태만 기록합니다. 실제 Rules 원문, 함수 환경 변수, FCM 토큰, 사용자 메시지, 사용자 ID, 서비스 계정 인증값은 출력·아티팩트에 포함하지 않습니다.
