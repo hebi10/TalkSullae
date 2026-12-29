@@ -1,5 +1,7 @@
 package com.hebi.talksullae
 
+import com.hebi.talksullae.firebase.RoomReadError
+
 import androidx.compose.ui.test.performTextInput
 import com.hebi.talksullae.ui.MainNavigation
 import com.hebi.talksullae.ui.ProfileScreen
@@ -153,17 +155,17 @@ class DesignScreensCaptureTest {
     private inner class Rooms(private val pendingOnly:Boolean=false) : OnlineRoomsRepository {
         private var current=room
         private var callback:((CloudRoom?)->Unit)?=null
-        override fun watchMyRooms(uid:String,onResult:(List<CloudRoomIndex>)->Unit,onError:(String)->Unit):ListenerRegistration {
+        override fun watchMyRooms(uid:String,onResult:(List<CloudRoomIndex>)->Unit,onError: (RoomReadError) -> Unit):ListenerRegistration {
             val now=System.currentTimeMillis()
             onResult(if(pendingOnly)listOf(CloudRoomIndex(roomId,room.name,"pending"))
                 else listOf(CloudRoomIndex(roomId,room.name,"active",now,3,now-120000,"고양이",4,false),
                     CloudRoomIndex("b".repeat(20),"대학 동기","pending")))
             return ListenerRegistration {}
         }
-        override fun watchRoom(roomId:String,onResult:(CloudRoom?)->Unit,onError:(String)->Unit):ListenerRegistration {
+        override fun watchRoom(roomId:String,onResult:(CloudRoom?)->Unit,onError: (RoomReadError) -> Unit):ListenerRegistration {
             callback=onResult;onResult(current);return ListenerRegistration { callback=null }
         }
-        override fun watchMembers(roomId:String,onResult:(List<CloudMember>)->Unit,onError:(String)->Unit):ListenerRegistration {
+        override fun watchMembers(roomId:String,onResult:(List<CloudMember>)->Unit,onError: (RoomReadError) -> Unit):ListenerRegistration {
             onResult(people+CloudMember("guest","하늘","pending","판다"));return ListenerRegistration {}
         }
         override suspend fun createRoom(name:String,description:String,approval:Boolean):String=error("capture only")

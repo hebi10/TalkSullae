@@ -2,6 +2,7 @@ package com.hebi.talksullae.ui.entry
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InviteLinkCodecTest {
@@ -40,5 +41,51 @@ class InviteLinkCodecTest {
         assertNull(InviteLinkCodec.read("https://talksullae.web.app/talksullae/invite#code=$code&next=1"))
         assertNull(InviteLinkCodec.read("https://talksullae.web.app/other#code=$code"))
         assertNull(InviteLinkCodec.read("http://talksullae.web.app/talksullae/invite#code=$code"))
+    }
+
+    @Test fun acceptsCopiedInvitesAfterInstallationInEitherLinkMode() {
+        for (web in listOf(false, true)) {
+            val text = requireNotNull(InviteLinkCodec.shareMessage("친구 게임방", code, web))
+            assertTrue(text.contains("아래 코드만 입력하세요."))
+            assertEquals(code, InviteLinkCodec.normalizeInput(text))
+            assertEquals(code, InviteLinkCodec.normalizeInput(text.replace("\n", "\r\n") + "\n"))
+            assertEquals(code, InviteLinkCodec.normalizeInput(text.lines().last()))
+            assertNull(InviteLinkCodec.read(text))
+        }
+        val legacy = "친구 게임방 톡술래 초대\ntalksullae://invite?code=$code\n\n" +
+            "앱이 없다면 Google Play에서 톡술래를 설치해 주세요.\n" +
+            "https://play.google.com/store/apps/details?id=com.hebi.talksullae\n" +
+            "비공개 테스트 초대를 받은 경우에는 등록된 계정으로 참여해 주세요.\n" +
+            "https://play.google.com/apps/testing/com.hebi.talksullae\n\n" +
+            "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요.\n" +
+            "초대 코드: $code"
+        assertEquals(code, InviteLinkCodec.normalizeInput(legacy))
+    }
+
+    @Test fun acceptsOnlyMatchingFiveLineInvitesFromVersion050() {
+        val link = "talksullae://invite?code=$code"
+        val old = "친구 게임방 톡술래 초대\n$link\n\n초대 코드: $code\n" +
+            "앱 설치 후 링크를 다시 열거나 초대 코드를 입력해 주세요."
+        assertEquals(code, InviteLinkCodec.normalizeInput(old))
+        assertEquals(code, InviteLinkCodec.normalizeInput(old.replace("\n", "\r\n")))
+        val other = "c".repeat(20) + "." + "D".repeat(43)
+        assertNull(InviteLinkCodec.normalizeInput(old.replaceFirst(code, other)))
+        assertNull(InviteLinkCodec.normalizeInput(old.replace("talksullae://invite", "https://example.org")))
+        assertNull(InviteLinkCodec.normalizeInput(old.replace("친구 게임방", "")))
+        assertNull(InviteLinkCodec.normalizeInput(old.substringBeforeLast("\n")))
+        assertNull(InviteLinkCodec.normalizeInput(old + "\n" + old))
+    }
+
+    @Test fun rejectsMixedLinksOrCodesInsteadOfPickingOneRoom() {
+        val other = "c".repeat(20) + "." + "D".repeat(43)
+        val text = requireNotNull(InviteLinkCodec.shareMessage("친구 게임방", code, true))
+        assertNull(InviteLinkCodec.normalizeInput(text.replaceFirst(code, other)))
+        assertNull(InviteLinkCodec.normalizeInput(text.replace("talksullae.web.app", "example.org")))
+        assertNull(InviteLinkCodec.normalizeInput(text.replace("play.google.com", "example.org")))
+        assertNull(InviteLinkCodec.normalizeInput(text + "\n" + text))
+        assertNull(InviteLinkCodec.normalizeInput("초대 코드: $code\n초대 코드: $other"))
+        assertNull(InviteLinkCodec.normalizeInput("임의의 메시지\n초대 코드: $code"))
+        assertNull(InviteLinkCodec.shareMessage("잘못된\n제목", code, false))
+        assertNull(InviteLinkCodec.shareMessage("친구", "invalid", true))
     }
 }

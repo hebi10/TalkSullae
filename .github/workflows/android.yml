@@ -54,10 +54,10 @@ jobs:
                   output.write(raw)
               print("Private Firebase configuration validated and restored")
           else:
-              print("Firebase configuration absent; building the local demo")
+              print("Firebase configuration absent; online sign-in is unavailable")
           PY
       - name: Verify debug build
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug --stacktrace
+        run: ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest lintDebug assembleDebug --stacktrace
       - name: Verify Firebase build evidence
         run: |
           python3 - <<'PY'
@@ -66,21 +66,24 @@ jobs:
           apk = Path("app/build/outputs/apk/debug/app-debug.apk")
           source = Path("app/google-services.json")
           configured = source.exists()
+          build_config = Path("app/build/generated/source/buildConfig/debug/com/hebi/talksullae/BuildConfig.java").read_text()
+          assert re.search(r"DEMO_MODE_ENABLED\s*=\s*false\s*;", build_config), "Default app build must require online sign-in"
           resource_path = None
           if configured:
               config = json.loads(source.read_text())
               client = next(c for c in config["client"] if c["client_info"]["android_client_info"]["package_name"] == "com.hebi.talksullae")
               app_id = client["client_info"]["mobilesdk_app_id"]
               web_ids = {o["client_id"] for o in client["oauth_client"] if o["client_type"] == 3}
-              build_config = Path("app/build/generated/source/buildConfig/debug/com/hebi/talksullae/BuildConfig.java").read_text()
               assert re.search(r"FIREBASE_CONFIGURED\s*=\s*true\s*;", build_config), "Firebase build flag is disabled"
               matches = []
               for resource in Path("app/build/generated/res").rglob("values.xml"):
                   values = {entry.attrib.get("name"): entry.text for entry in ET.parse(resource).getroot()}
                   if values.get("google_app_id") == app_id and values.get("default_web_client_id") in web_ids:
                       matches.append(resource)
-              assert len(matches) == 1, "Expected one generated Firebase app/OAuth resource file"
-              resource_path = str(matches[0])
+              debug_resource = Path("app/build/generated/res/processDebugGoogleServices/values/values.xml")
+              release_resource = Path("app/build/generated/res/processReleaseGoogleServices/values/values.xml")
+              assert set(matches) == {debug_resource, release_resource}, "Expected verified Firebase app/OAuth resources for debug and release"
+              resource_path = str(debug_resource)
           result = {"firebaseConfigured": configured, "projectId": "talksullae" if configured else None, "packageName": "com.hebi.talksullae", "googleServicesResource": resource_path, "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest()}
           destination = Path("build-evidence")
           destination.mkdir(exist_ok=True)

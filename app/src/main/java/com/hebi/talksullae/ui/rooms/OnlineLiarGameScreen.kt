@@ -54,7 +54,10 @@ internal fun OnlineLiarGameHost(
     members: List<CloudMember>,
     onBack: () -> Unit,
     repository: OnlineGameSessionRepository? = null,
-    onRecords: (() -> Unit)? = null
+    onRecords: (() -> Unit)? = null,
+    roomAccessConfirmed: Boolean = true,
+    roomActiveSessionId: String? = null,
+    onResumeGame: ((String) -> Unit)? = null
 ) {
     val repo = remember(repository) { repository ?: FirestoreOnlineGameSessionRepository() }
     val factory = remember(repo) {
@@ -68,6 +71,14 @@ internal fun OnlineLiarGameHost(
     DisposableEffect(vm, uid, roomId) {
         vm.start(roomId, uid)
         onDispose { vm.stop() }
+    }
+    DisposableEffect(vm, roomAccessConfirmed) {
+        vm.setRoomAccessConfirmed(roomAccessConfirmed)
+        onDispose {}
+    }
+    if (!roomAccessConfirmed) {
+        RoomConnectionPending(onBack)
+        return
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snap = state.session
@@ -90,6 +101,7 @@ internal fun OnlineLiarGameHost(
         }
     }
     val remaining = deadline?.let { max(0L,(it - nowMillis + 999L)/1000L) }
+    RequestDueGameAdvance(repo, state.session, uid, remaining)
 
     GameChatImeWindow()
     // Resize and clip the viewport before measuring the scrolling content.
@@ -104,7 +116,7 @@ internal fun OnlineLiarGameHost(
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text("라이어 채팅 · $roomName", modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onBack) { Text("방 관리") }
+                TextButton(onClick = onBack) { Text("게임 목록") }
             }
             Text("4~10명이 주제에 대해 힌트를 나누고 라이어를 찾아냅니다.",
                 style = MaterialTheme.typography.bodySmall)
@@ -112,13 +124,21 @@ internal fun OnlineLiarGameHost(
             if (state.loading) CircularProgressIndicator()
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.info?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (state.pendingAction != null && !state.busy) {
+            if (state.pendingAction != null && !state.busy && !state.reconnecting) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = vm::retryAction) { Text("같은 요청 재시도") }
                     TextButton(onClick = vm::discardFailedAction) { Text("서버 상태 재확인") }
                 }
             }
-            if (state.otherGameActive) {
+            RoomGameUpdates(
+                roomId, roomActiveSessionId, snap,
+                waiting = snap == null && !state.loading && !state.reconnecting && !state.busy,
+                otherGameActive = state.otherGameActive && !state.reconnecting,
+                repository = repo, refresh = vm::refresh, onResume = onResumeGame
+            )
+            if (state.reconnecting) {
+                Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
+            } else if (state.otherGameActive) {
                 Text("이 방에서 다른 게임이 진행 중입니다. 종료 후 라이어 채팅을 시작할 수 있습니다.")
                 OutlinedButton(onClick = vm::refresh, modifier = Modifier.fillMaxWidth()) {
                     Text("진행 중인 게임 다시 확인")
@@ -303,7 +323,7 @@ internal fun OnlineLiarGameHost(
                     }
                 }
                 if (phase == GamePhase.FINISHED) {
-                    PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                    PrimaryAction("게임 목록으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
                 }
                 if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
 

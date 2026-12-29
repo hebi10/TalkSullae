@@ -1,5 +1,7 @@
 package com.hebi.talksullae
 
+import com.hebi.talksullae.game.online.GameReadError
+
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -51,18 +53,18 @@ class ForbiddenGameComposeTest {
             fromCache=false
         )
         override fun watchSession(roomId:String,sessionId:String,
-            onResult:(OnlineGameSnapshot?)->Unit,onError:(String)->Unit):ListenerRegistration{
+            onResult:(OnlineGameSnapshot?)->Unit,onError: (GameReadError)->Unit):ListenerRegistration{
             onResult(snapshot())
             return listener()
         }
         override fun watchIdentityMessages(roomId:String,sessionId:String,
-            onPage:(IdentityChatPage)->Unit,onError:(String)->Unit):ListenerRegistration=listener()
+            onPage:(IdentityChatPage)->Unit,onError: (GameReadError)->Unit):ListenerRegistration=listener()
         override suspend fun loadOlderIdentityMessages(roomId:String,sessionId:String,
             cursor:DocumentSnapshot):IdentityChatPage=IdentityChatPage(emptyList(),null,false)
         override suspend fun sendIdentityMessage(roomId:String,sessionId:String,
             requestId:String,text:String):String=error("wrong game")
         override fun watchForbiddenMessages(roomId:String,sessionId:String,
-            onPage:(LiarChatPage)->Unit,onError:(String)->Unit):ListenerRegistration{
+            onPage:(LiarChatPage)->Unit,onError: (GameReadError)->Unit):ListenerRegistration{
             onPage(LiarChatPage(listOf(
                 LiarChatMessage("msg1","friend1","안녕하세요",System.currentTimeMillis())
             ),null,false))

@@ -20,6 +20,8 @@ data class OnlineRoomsState(
     val members: List<CloudMember> = emptyList(),
     val working: Boolean = false,
     val loading: Boolean = true,
+    val reconnecting: Boolean = false,
+    val roomListFailed: Boolean = false,
     val invite: Invitation? = null,
     val joinPreview: InvitationPreview? = null,
     val pendingJoinCode: String? = null,
@@ -28,8 +30,22 @@ data class OnlineRoomsState(
     val info: String? = null,
     val error: String? = null
 ) {
+    fun canChangeMember(roomId: String, uid: String, target: String, operation: String): Boolean {
+        val room = selectedRoom ?: return false
+        if (selectedId != roomId || room.id != roomId || loading || reconnecting ||
+            entries.none { it.id == roomId && it.status == "active" }) return false
+        if (operation == "leave") return target == uid
+        if (room.ownerId != uid || target == uid) return false
+        val status = members.firstOrNull { it.uid == target }?.status
+        return when (operation) {
+            "approve", "reject" -> status == "pending"
+            "remove", "transfer" -> status == "active"
+            else -> false
+        }
+    }
+
     val joinOutcomeEntry: CloudRoomIndex?
-        get() = if (loading || error != null) null else entries.firstOrNull { it.id == joinOutcome?.roomId }
+        get() = if (loading || reconnecting || error != null) null else entries.firstOrNull { it.id == joinOutcome?.roomId }
 }
 
 internal class OnlineRoomsViewModel(
@@ -45,36 +61,97 @@ internal class OnlineRoomsViewModel(
     private var roomGeneration = 0L
     private var actionGeneration = 0L
     private var actionJob: Job? = null
+    private var listConfirmed = false
+    private var roomConfirmed = false
+    private var membersConfirmed = false
+    private var recoveryInProgress = false
+    private enum class ReadSource { LIST, ROOM, MEMBERS }
+
+    private fun finishConnectionCheck() {
+        if (!listConfirmed) return
+        if (stateMutable.value.selectedId != null && (!roomConfirmed || !membersConfirmed)) return
+        recoveryInProgress = false
+        stateMutable.update { it.copy(reconnecting = false) }
+    }
+
+    private fun pauseForConnection(source: ReadSource) {
+        when (source) {
+            ReadSource.LIST -> listConfirmed = false
+            ReadSource.ROOM -> roomConfirmed = false
+            ReadSource.MEMBERS -> membersConfirmed = false
+        }
+        if (recoveryInProgress) return
+        recoveryInProgress = true
+        actionGeneration++
+        actionJob?.cancel()
+        actionJob = null
+        stateMutable.update { it.copy(
+            reconnecting = true, working = false, invite = null, error = null
+        ) }
+        val selectedId = stateMutable.value.selectedId
+        if (selectedId == null) {
+            stateMutable.update { it.copy(entries = emptyList()) }
+            return
+        }
+        // Recheck all access sources once even when only one query loses its
+        // server confirmation and the other queries do not emit again.
+        listGeneration++
+        listListener?.remove()
+        listListener = null
+        listConfirmed = false
+        closeRoomListeners()
+        start()
+        if (stateMutable.value.selectedId == selectedId) observeRoom(selectedId)
+    }
 
     fun start() {
         if (listListener != null) return
         val generation = ++listGeneration
-        listListener = repository.watchMyRooms(uid,
+        val registration = repository.watchMyRooms(uid,
             { result ->
                 if (generation != listGeneration) return@watchMyRooms
+                listConfirmed = true
                 val selectedId = stateMutable.value.selectedId
                 if (selectedId != null && result.none {
                     it.id == selectedId && it.status == "active"
                 }) {
                     revokeSelectedRoom("이 방의 가입 상태가 변경되어 목록으로 돌아왔습니다.")
-                    stateMutable.update { it.copy(entries = result, error = null, loading = false) }
-                } else {
-                    stateMutable.update { it.copy(entries = result, error = null, loading = false) }
                 }
+                stateMutable.update { it.copy(entries = result, error = null, loading = false, roomListFailed = false) }
+                finishConnectionCheck()
             },
-            { message ->
+            { error ->
                 if (generation == listGeneration) {
-                    revokeSelectedRoom(message)
-                    stateMutable.update { it.copy(entries = emptyList(), loading = false, error = message) }
+                    if (error.waitingForServer) {
+                        pauseForConnection(ReadSource.LIST)
+                    } else {
+                        listGeneration++
+                        listListener?.remove()
+                        listListener = null
+                        listConfirmed = false
+                        revokeSelectedRoom(error.message)
+                        stateMutable.update { it.copy(
+                            entries = emptyList(), loading = false,
+                            reconnecting = false, roomListFailed = true, info = null, error = error.message
+                        ) }
+                    }
                 }
             }
         )
+        if (generation == listGeneration) listListener = registration else registration.remove()
     }
 
     fun retry() {
+        if (stateMutable.value.selectedId != null) {
+            pauseForConnection(ReadSource.LIST)
+            return
+        }
+        listGeneration++
         listListener?.remove()
         listListener = null
-        stateMutable.update { it.copy(loading = true, error = null) }
+        listConfirmed = false
+        recoveryInProgress = false
+        stateMutable.update { it.copy(loading = true, reconnecting = false, roomListFailed = false, error = null) }
         start()
     }
 
@@ -85,6 +162,8 @@ internal class OnlineRoomsViewModel(
         actionJob = null
         listListener?.remove()
         listListener = null
+        listConfirmed = false
+        recoveryInProgress = false
         closeRoomListeners()
         val old = stateMutable.value
         stateMutable.value = if (preserveInvite) {
@@ -99,26 +178,56 @@ internal class OnlineRoomsViewModel(
     }
 
     fun openRoom(roomId: String) {
+        val current = stateMutable.value
+        if (current.reconnecting || current.entries.none {
+            it.id == roomId && it.status == "active"
+        }) return
         closeRoomListeners()
         stateMutable.update { it.copy(
             selectedId = roomId, selectedRoom = null, members = emptyList(), invite = null,
             joinOutcome = it.joinOutcome?.takeUnless { outcome -> outcome.roomId == roomId },
-            error = null
+            reconnecting = true, error = null
         ) }
-        val entry = stateMutable.value.entries.firstOrNull { it.id == roomId }
-        if (entry?.status != "active") return
+        observeRoom(roomId)
+    }
+
+    private fun observeRoom(roomId: String) {
         val generation = roomGeneration
         val roomRegistration = repository.watchRoom(roomId,
-            { value -> if (generation == roomGeneration && stateMutable.value.selectedId == roomId)
-                stateMutable.update { it.copy(selectedRoom = value) } },
-            { message -> if (generation == roomGeneration) revokeSelectedRoom(message) }
+            { value ->
+                if (generation == roomGeneration && stateMutable.value.selectedId == roomId) {
+                    if (value == null) {
+                        revokeSelectedRoom("현재 접근할 수 없는 방입니다.")
+                    } else {
+                        roomConfirmed = true
+                        stateMutable.update { it.copy(selectedRoom = value) }
+                        finishConnectionCheck()
+                    }
+                }
+            },
+            { error ->
+                if (generation == roomGeneration && stateMutable.value.selectedId == roomId) {
+                    if (error.waitingForServer) pauseForConnection(ReadSource.ROOM)
+                    else revokeSelectedRoom(error.message)
+                }
+            }
         )
         if (generation != roomGeneration) { roomRegistration.remove(); return }
         roomListener = roomRegistration
         val memberRegistration = repository.watchMembers(roomId,
-            { value -> if (generation == roomGeneration && stateMutable.value.selectedId == roomId)
-                stateMutable.update { it.copy(members = value) } },
-            { message -> if (generation == roomGeneration) revokeSelectedRoom(message) }
+            { value ->
+                if (generation == roomGeneration && stateMutable.value.selectedId == roomId) {
+                    membersConfirmed = true
+                    stateMutable.update { it.copy(members = value) }
+                    finishConnectionCheck()
+                }
+            },
+            { error ->
+                if (generation == roomGeneration && stateMutable.value.selectedId == roomId) {
+                    if (error.waitingForServer) pauseForConnection(ReadSource.MEMBERS)
+                    else revokeSelectedRoom(error.message)
+                }
+            }
         )
         if (generation == roomGeneration) membersListener = memberRegistration else memberRegistration.remove()
     }
@@ -127,23 +236,31 @@ internal class OnlineRoomsViewModel(
         actionGeneration++
         actionJob?.cancel()
         actionJob = null
+        recoveryInProgress = false
         closeRoomListeners()
         stateMutable.update {
             it.copy(
                 selectedId = null, selectedRoom = null,
-                members = emptyList(), invite = null, working = false, info = message
+                entries = if (listConfirmed) it.entries else emptyList(),
+                members = emptyList(), invite = null, working = false,
+                reconnecting = false, info = message
             )
         }
     }
 
     fun closeRoom() {
         closeRoomListeners()
+        recoveryInProgress = !listConfirmed
         stateMutable.update {
-            it.copy(selectedId = null, selectedRoom = null, members = emptyList(), invite = null)
+            it.copy(
+                selectedId = null, selectedRoom = null, members = emptyList(), invite = null,
+                entries = if (listConfirmed) it.entries else emptyList(),
+                reconnecting = !listConfirmed
+            )
         }
     }
 
-    fun clearNotice() = stateMutable.update { it.copy(info = null, error = null) }
+    fun clearNotice() = stateMutable.update { it.copy(info = null, error = if (it.roomListFailed) it.error else null) }
     fun clearCreatedRoom() = stateMutable.update { it.copy(createdRoomId = null) }
 
     fun dismissJoinOutcome() = stateMutable.update { it.copy(joinOutcome = null) }
@@ -159,7 +276,7 @@ internal class OnlineRoomsViewModel(
     }
 
     private fun action(successMessage: String, block: suspend () -> Unit) {
-        if (stateMutable.value.working) return
+        if (!listConfirmed || stateMutable.value.working || stateMutable.value.reconnecting) return
         stateMutable.update { it.copy(working = true, error = null, info = null) }
         val generation = actionGeneration
         actionJob = viewModelScope.launch {
@@ -182,7 +299,7 @@ internal class OnlineRoomsViewModel(
     }
 
     fun createRoom(name: String, description: String, approval: Boolean) =
-        action("새 온라인 방이 생성됐습니다.") {
+        action("방을 만들었습니다.") {
             val newRoomId = repository.createRoom(name, description, approval)
             stateMutable.update { it.copy(createdRoomId = newRoomId) }
         }
@@ -228,7 +345,7 @@ internal class OnlineRoomsViewModel(
 
     fun openNotification(target: RoomNotificationTarget): Boolean {
         val current = stateMutable.value
-        if (target.recipientUid != uid || current.loading || current.error != null || current.working) return false
+        if (target.recipientUid != uid || current.loading || current.reconnecting || current.error != null || current.working) return false
         if (current.entries.none { it.id == target.roomId && it.status == "active" }) {
             stateMutable.update { it.copy(info = "현재 접근할 수 없는 방입니다.") }
             return true
@@ -238,10 +355,10 @@ internal class OnlineRoomsViewModel(
     }
 
     fun previewInvite(value: String): Boolean {
-        if (stateMutable.value.working) return false
+        if (!listConfirmed || stateMutable.value.working || stateMutable.value.reconnecting) return false
         val code = InviteLinkCodec.normalizeInput(value)
         if (code == null) {
-            stateMutable.update { it.copy(error = "초대 코드 또는 링크 형식이 올바르지 않습니다.") }
+            stateMutable.update { it.copy(error = "초대를 확인할 수 없습니다. 받은 메시지 한 개 전체나 초대 코드를 붙여 넣어 주세요.") }
             return true
         }
         stateMutable.update { it.copy(joinPreview = null, pendingJoinCode = null, joinOutcome = null) }
@@ -273,18 +390,26 @@ internal class OnlineRoomsViewModel(
         join(code)
     }
 
-    fun manage(roomId: String, memberId: String, operation: String) =
-        action("멤버 관리 요청이 서버에서 처리됐습니다.") {
+    fun manage(roomId: String, memberId: String, operation: String) {
+        if (operation == "leave" ||
+            !stateMutable.value.canChangeMember(roomId, uid, memberId, operation)) return
+        action("멤버 정보를 변경했습니다.") {
             repository.changeMember(roomId, memberId, operation)
         }
+    }
 
-    fun leave(roomId: String) = action("방을 나갔습니다.") {
-        repository.leaveRoom(roomId)
-        closeRoom()
+    fun leave(roomId: String) {
+        if (!stateMutable.value.canChangeMember(roomId, uid, uid, "leave")) return
+        action("방을 나갔습니다.") {
+            repository.leaveRoom(roomId)
+            if (stateMutable.value.selectedId == roomId) closeRoom()
+        }
     }
 
     private fun closeRoomListeners() {
         roomGeneration++
+        roomConfirmed = false
+        membersConfirmed = false
         roomListener?.remove()
         roomListener = null
         membersListener?.remove()

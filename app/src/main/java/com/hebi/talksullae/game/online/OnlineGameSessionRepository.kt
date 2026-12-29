@@ -27,6 +27,11 @@ internal fun Exception.isRejectedGameAction(): Boolean =
         else -> false
     }
 
+internal data class GameReadError(
+    val message: String,
+    val waitingForServer: Boolean = false
+)
+
 internal data class IdentityChatMessage(
     val id: String,
     val alias: String,
@@ -60,14 +65,14 @@ internal interface OnlineGameSessionRepository {
         roomId: String,
         sessionId: String,
         onResult: (OnlineGameSnapshot?) -> Unit,
-        onError: (String) -> Unit
+        onError: (GameReadError) -> Unit
     ): ListenerRegistration
 
     fun watchIdentityMessages(
         roomId: String,
         sessionId: String,
         onPage: (IdentityChatPage) -> Unit,
-        onError: (String) -> Unit
+        onError: (GameReadError) -> Unit
     ): ListenerRegistration
 
     suspend fun loadOlderIdentityMessages(
@@ -105,7 +110,7 @@ internal interface OnlineGameSessionRepository {
 
     fun watchLiarMessages(
         roomId: String, sessionId: String,
-        onPage: (LiarChatPage) -> Unit, onError: (String) -> Unit
+        onPage: (LiarChatPage) -> Unit, onError: (GameReadError) -> Unit
     ): ListenerRegistration = error("Liar chat repository is not configured")
 
     suspend fun loadOlderLiarMessages(
@@ -118,7 +123,7 @@ internal interface OnlineGameSessionRepository {
 
     fun watchForbiddenMessages(
         roomId: String, sessionId: String,
-        onPage: (LiarChatPage) -> Unit, onError: (String) -> Unit
+        onPage: (LiarChatPage) -> Unit, onError: (GameReadError) -> Unit
     ): ListenerRegistration = watchLiarMessages(roomId,sessionId,onPage,onError)
 
     suspend fun loadOlderForbiddenMessages(
@@ -143,7 +148,7 @@ internal class FirestoreOnlineGameSessionRepository(
         roomId: String,
         sessionId: String,
         onResult: (OnlineGameSnapshot?) -> Unit,
-        onError: (String) -> Unit
+        onError: (GameReadError) -> Unit
     ): ListenerRegistration {
         val uid = auth.currentUser?.uid
         val gate = ServerSnapshotGate()
@@ -151,12 +156,15 @@ internal class FirestoreOnlineGameSessionRepository(
         .collection("gameSessions").document(sessionId)
         .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
-                onError("게임 세션을 확인할 수 없습니다. 멤버 권한과 연결 상태를 확인해 주세요.")
+                onError(GameReadError("게임 세션을 확인할 수 없습니다. 멤버 권한과 연결 상태를 확인해 주세요."))
             } else if (snapshot != null) {
                 when (gate.evaluate(snapshot.metadata.isFromCache, uid != null && uid == auth.currentUser?.uid)) {
                     SnapshotAccess.WAIT -> return@addSnapshotListener
                     SnapshotAccess.HIDE -> {
-                        onError("서버에서 게임 접근 권한을 확인할 수 없습니다. 다시 연결해 주세요.")
+                        onError(GameReadError(
+                            "서버에서 게임 접근 권한을 확인할 수 없습니다. 다시 연결해 주세요.",
+                            waitingForServer = uid != null && uid == auth.currentUser?.uid
+                        ))
                         return@addSnapshotListener
                     }
                     SnapshotAccess.ACCEPT -> Unit
@@ -170,7 +178,7 @@ internal class FirestoreOnlineGameSessionRepository(
                         roomId, sessionId, fields, snapshot.metadata.isFromCache
                     )
                 }
-                if (safe == null) onError("게임 세션 버전을 해석할 수 없습니다. 앱 업데이트가 필요합니다.")
+                if (safe == null) onError(GameReadError("게임 세션 버전을 해석할 수 없습니다. 앱 업데이트가 필요합니다."))
                 else onResult(safe)
             }
         }
@@ -209,16 +217,19 @@ internal class FirestoreOnlineGameSessionRepository(
         roomId: String,
         sessionId: String,
         onPage: (IdentityChatPage) -> Unit,
-        onError: (String) -> Unit
+        onError: (GameReadError) -> Unit
     ): ListenerRegistration {
         val uid = auth.currentUser?.uid
         val gate = ServerSnapshotGate()
         return identityQuery(roomId, sessionId).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
-            if (error != null) onError("익명 채팅 기록을 불러올 수 없습니다.")
+            if (error != null) onError(GameReadError("익명 채팅 기록을 불러올 수 없습니다."))
             else if (snapshot != null) {
                 when (gate.evaluate(snapshot.metadata.isFromCache, uid != null && uid == auth.currentUser?.uid)) {
                     SnapshotAccess.WAIT -> Unit
-                    SnapshotAccess.HIDE -> onError("게임 채팅 접근 권한을 확인하지 못했습니다.")
+                    SnapshotAccess.HIDE -> onError(GameReadError(
+                        "게임 채팅 접근 권한을 확인하지 못했습니다.",
+                        waitingForServer = uid != null && uid == auth.currentUser?.uid
+                    ))
                     SnapshotAccess.ACCEPT -> onPage(identityPage(snapshot.documents))
                 }
             }
@@ -326,16 +337,19 @@ internal class FirestoreOnlineGameSessionRepository(
 
     override fun watchLiarMessages(
         roomId: String, sessionId: String,
-        onPage: (LiarChatPage) -> Unit, onError: (String) -> Unit
+        onPage: (LiarChatPage) -> Unit, onError: (GameReadError) -> Unit
     ): ListenerRegistration {
         val uid = auth.currentUser?.uid
         val gate = ServerSnapshotGate()
         return identityQuery(roomId, sessionId).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
-            if (error != null) onError("라이어 게임 채팅 기록을 불러올 수 없습니다.")
+            if (error != null) onError(GameReadError("라이어 게임 채팅 기록을 불러올 수 없습니다."))
             else if (snapshot != null) {
                 when (gate.evaluate(snapshot.metadata.isFromCache, uid != null && uid == auth.currentUser?.uid)) {
                     SnapshotAccess.WAIT -> Unit
-                    SnapshotAccess.HIDE -> onError("게임 채팅 접근 권한을 확인하지 못했습니다.")
+                    SnapshotAccess.HIDE -> onError(GameReadError(
+                        "게임 채팅 접근 권한을 확인하지 못했습니다.",
+                        waitingForServer = uid != null && uid == auth.currentUser?.uid
+                    ))
                     SnapshotAccess.ACCEPT -> onPage(liarPage(snapshot.documents))
                 }
             }
@@ -361,7 +375,7 @@ internal class FirestoreOnlineGameSessionRepository(
 
     override fun watchForbiddenMessages(
         roomId: String,sessionId: String,
-        onPage: (LiarChatPage) -> Unit,onError: (String) -> Unit
+        onPage: (LiarChatPage) -> Unit,onError: (GameReadError) -> Unit
     ): ListenerRegistration = watchLiarMessages(roomId,sessionId,onPage,onError)
 
     override suspend fun loadOlderForbiddenMessages(

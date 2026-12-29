@@ -48,7 +48,10 @@ internal fun OnlineForbiddenGameHost(
     uid: String,roomId: String,roomName: String,ownerId: String,
     members: List<CloudMember>,onBack: () -> Unit,
     repository: OnlineGameSessionRepository? = null,
-    onRecords: (() -> Unit)? = null
+    onRecords: (() -> Unit)? = null,
+    roomAccessConfirmed: Boolean = true,
+    roomActiveSessionId: String? = null,
+    onResumeGame: ((String) -> Unit)? = null
 ) {
     val repo=remember(repository){repository ?: FirestoreOnlineGameSessionRepository()}
     val factory=remember(repo){
@@ -62,6 +65,14 @@ internal fun OnlineForbiddenGameHost(
     DisposableEffect(vm,uid,roomId){
         vm.start(roomId,uid)
         onDispose{vm.stop()}
+    }
+    DisposableEffect(vm, roomAccessConfirmed) {
+        vm.setRoomAccessConfirmed(roomAccessConfirmed)
+        onDispose {}
+    }
+    if (!roomAccessConfirmed) {
+        RoomConnectionPending(onBack)
+        return
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snap=state.session
@@ -80,6 +91,7 @@ internal fun OnlineForbiddenGameHost(
         }
     }
     val remaining=deadline?.let{max(0L,(it-nowMillis+999L)/1000L)}
+    RequestDueGameAdvance(repo, state.session, uid, remaining)
     GameChatImeWindow()
     // Apply system and IME insets to the viewport, not to the scroll content.
     Box(Modifier.fillMaxSize().safeDrawingPadding().clipToBounds()
@@ -93,20 +105,28 @@ internal fun OnlineForbiddenGameHost(
             Row(Modifier.fillMaxWidth()){
                 Text("금지어 채팅 · $roomName",Modifier.weight(1f),
                     style=MaterialTheme.typography.titleLarge)
-                TextButton(onClick=onBack){Text("방 관리")}
+                TextButton(onClick=onBack){Text("게임 목록")}
             }
             Text("3~10명이 다른 친구의 금지어를 유도합니다. 본인 금지어는 공개되지 않습니다.")
             HorizontalDivider()
             if(state.loading)CircularProgressIndicator()
             state.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
             state.info?.let{Text(it)}
-            if(state.pendingAction!=null&&!state.busy){
+            if (state.pendingAction != null && !state.busy && !state.reconnecting){
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     TextButton(onClick=vm::retryAction){Text("같은 요청 재시도")}
                     TextButton(onClick=vm::discardFailedAction){Text("서버 상태 재확인")}
                 }
             }
-            if(state.otherGameActive){
+            RoomGameUpdates(
+                roomId, roomActiveSessionId, snap,
+                waiting = snap == null && !state.loading && !state.reconnecting && !state.busy,
+                otherGameActive = state.otherGameActive && !state.reconnecting,
+                repository = repo, refresh = vm::refresh, onResume = onResumeGame
+            )
+            if (state.reconnecting) {
+                Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
+            } else if (state.otherGameActive) {
                 Text("이 방에서 다른 게임이 진행 중입니다. 종료 후 금지어 게임을 시작할 수 있습니다.")
                 OutlinedButton(onClick=vm::refresh,
                     modifier=Modifier.fillMaxWidth()){Text("진행 중인 게임 재조회")}
@@ -222,7 +242,7 @@ internal fun OnlineForbiddenGameHost(
                     }
                 }
                 if (phase == GamePhase.FINISHED) {
-                    PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                    PrimaryAction("게임 목록으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
                 }
                 if(phase==GamePhase.CANCELLED)Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
                 if(uid==ownerId&&phase!=GamePhase.REVEAL&&phase!=GamePhase.FINISHED&&phase!=GamePhase.CANCELLED){

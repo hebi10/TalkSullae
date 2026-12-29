@@ -68,10 +68,15 @@ data class InvitationPreview(
     val expiresAtMillis: Long
 )
 
+internal data class RoomReadError(
+    val message: String,
+    val waitingForServer: Boolean = false
+)
+
 internal interface OnlineRoomsRepository {
-    fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit, onError: (String) -> Unit): ListenerRegistration
-    fun watchRoom(roomId: String, onResult: (CloudRoom?) -> Unit, onError: (String) -> Unit): ListenerRegistration
-    fun watchMembers(roomId: String, onResult: (List<CloudMember>) -> Unit, onError: (String) -> Unit): ListenerRegistration
+    fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration
+    fun watchRoom(roomId: String, onResult: (CloudRoom?) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration
+    fun watchMembers(roomId: String, onResult: (List<CloudMember>) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration
     suspend fun createRoom(name: String, description: String, approval: Boolean): String
     suspend fun updateRoom(roomId: String, name: String, description: String, approval: Boolean, expectedRevision: Long): Unit = error("방 정보 수정 기능을 사용할 수 없습니다.")
     suspend fun updateRoomIcon(roomId: String, icon: String?, expectedRevision: Long): Unit = error("방 아이콘 수정 기능을 사용할 수 없습니다.")
@@ -89,7 +94,7 @@ internal class CloudRoomsRepository(
     private val callables: FirebaseFunctions = FirebaseFunctions.getInstance("asia-northeast3"),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : OnlineRoomsRepository {
-    override fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit, onError: (String) -> Unit): ListenerRegistration {
+    override fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration {
         val gate = ServerSnapshotGate(reportInitialCache = true)
         var stopped = false
         var confirmed = false
@@ -135,14 +140,19 @@ internal class CloudRoomsRepository(
         val indexRegistration = db.collection("userRooms").document(uid).collection("rooms")
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                 if (stopped) return@addSnapshotListener
+                val sameAccount = auth.currentUser?.uid == uid
                 if (error != null || snapshot == null ||
-                    gate.evaluate(snapshot.metadata.isFromCache, auth.currentUser?.uid == uid) != SnapshotAccess.ACCEPT) {
+                    gate.evaluate(snapshot.metadata.isFromCache, sameAccount) != SnapshotAccess.ACCEPT) {
                     confirmed = false
                     entries = emptyList()
                     baselines = emptyMap()
                     published = null
                     clearActivity()
-                    onError("서버에서 방 접근 권한을 확인할 수 없습니다. 연결을 확인해 주세요.")
+                    onError(RoomReadError(
+                        "서버에서 방 접근 권한을 확인할 수 없습니다. 연결을 확인해 주세요.",
+                        waitingForServer = error == null && snapshot != null &&
+                            snapshot.metadata.isFromCache && sameAccount
+                    ))
                     return@addSnapshotListener
                 }
                 confirmed = true
@@ -193,22 +203,25 @@ internal class CloudRoomsRepository(
         }
     }
 
-    override fun watchRoom(roomId: String, onResult: (CloudRoom?) -> Unit, onError: (String) -> Unit): ListenerRegistration {
+    override fun watchRoom(roomId: String, onResult: (CloudRoom?) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration {
         val uid = auth.currentUser?.uid
         val gate = ServerSnapshotGate()
         return db.collection("rooms").document(roomId).addSnapshotListener(MetadataChanges.INCLUDE) { doc, error ->
-            if (error != null) onError("방 정보를 확인할 수 없습니다.")
+            if (error != null) onError(RoomReadError("방 정보를 확인할 수 없습니다."))
             else if (doc != null) {
                 when (gate.evaluate(doc.metadata.isFromCache, uid != null && uid == auth.currentUser?.uid)) {
                     SnapshotAccess.WAIT -> return@addSnapshotListener
                     SnapshotAccess.HIDE -> {
-                        onError("방 접근 권한을 서버에서 확인하지 못했습니다.")
+                        onError(RoomReadError(
+                            "방 접근 권한을 서버에서 확인하지 못했습니다.",
+                            waitingForServer = uid != null && uid == auth.currentUser?.uid
+                        ))
                         return@addSnapshotListener
                     }
                     SnapshotAccess.ACCEPT -> Unit
                 }
                 if (!doc.exists() || doc.getString("status") != "active") {
-                    onError("현재 접근할 수 없는 방입니다.")
+                    onError(RoomReadError("현재 접근할 수 없는 방입니다."))
                     return@addSnapshotListener
                 }
                 onResult(
@@ -231,24 +244,27 @@ internal class CloudRoomsRepository(
         }
     }
 
-    override fun watchMembers(roomId: String, onResult: (List<CloudMember>) -> Unit, onError: (String) -> Unit): ListenerRegistration {
+    override fun watchMembers(roomId: String, onResult: (List<CloudMember>) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration {
         val uid = auth.currentUser?.uid
         val gate = ServerSnapshotGate()
         return db.collection("rooms").document(roomId).collection("members")
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
-                if (error != null) onError("멤버 정보를 불러올 수 없습니다.")
+                if (error != null) onError(RoomReadError("멤버 정보를 불러올 수 없습니다."))
                 else if (snapshot != null) {
                     when (gate.evaluate(snapshot.metadata.isFromCache, uid != null && uid == auth.currentUser?.uid)) {
                         SnapshotAccess.WAIT -> return@addSnapshotListener
                         SnapshotAccess.HIDE -> {
-                            onError("멤버 권한을 서버에서 확인하지 못했습니다.")
+                            onError(RoomReadError(
+                                "멤버 권한을 서버에서 확인하지 못했습니다.",
+                                waitingForServer = uid != null && uid == auth.currentUser?.uid
+                            ))
                             return@addSnapshotListener
                         }
                         SnapshotAccess.ACCEPT -> Unit
                     }
                     val own = snapshot.documents.firstOrNull { it.id == uid }
                     if (own?.getString("status") != "active") {
-                        onError("방 접근 권한이 변경되었습니다.")
+                        onError(RoomReadError("방 접근 권한이 변경되었습니다."))
                         return@addSnapshotListener
                     }
                     onResult(snapshot.documents.map {

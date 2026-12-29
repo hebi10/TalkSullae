@@ -30,6 +30,29 @@ class InventoryTests(unittest.TestCase):
             ["createRoom", "saveMyProfile"]
         )
 
+    def test_revision_evidence_is_limited_to_known_functions_and_public_fields(self):
+        item = {
+            "name": "projects/p/locations/asia-northeast3/functions/gameSessionAction",
+            "state": "ACTIVE", "updateTime": "2026-11-25T08:09:00.123Z",
+            "serviceConfig": {
+                "revision": "gamesessionaction-00003-tej",
+                "environmentVariables": {"OTHER": "omitted"},
+                "uri": "https://not-for-output.example",
+            },
+        }
+        report = audit.function_revisions(["gameSessionAction"], [
+            item, {"name": "unrelated", "state": "ACTIVE"},
+        ])
+        self.assertEqual(report, {
+            "gameSessionAction": {
+                "revision": "gamesessionaction-00003-tej",
+                "updated": "2026-11-25T08:09:00.123Z", "active": True,
+            }
+        })
+        item.update(state="FAILED", updateTime="invalid", serviceConfig=None)
+        self.assertEqual(audit.function_revisions(["gameSessionAction"], [item])["gameSessionAction"],
+                         {"revision": None, "updated": None, "active": False})
+
     def test_index_allows_implicit_name_order_and_rejects_building(self):
         src = [{
             "collectionGroup": "safetyReports",

@@ -1,5 +1,7 @@
 package com.hebi.talksullae
 
+import com.hebi.talksullae.game.online.GameReadError
+
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ListenerRegistration
 import com.hebi.talksullae.firebase.CloudMember
@@ -49,10 +51,10 @@ internal class CaptureGameRepository(
             participants=people.map{GameLobbyPlayer(it.uid,phase!=GamePhase.WAITING||it.uid=="owner")},
             publicState=public,fromCache=false)
     }
-    override fun watchSession(roomId:String,sessionId:String,onResult:(OnlineGameSnapshot?)->Unit,onError:(String)->Unit):ListenerRegistration {
+    override fun watchSession(roomId:String,sessionId:String,onResult:(OnlineGameSnapshot?)->Unit,onError: (GameReadError)->Unit):ListenerRegistration {
         onResult(snapshot());return ListenerRegistration {}
     }
-    override fun watchIdentityMessages(roomId:String,sessionId:String,onPage:(IdentityChatPage)->Unit,onError:(String)->Unit):ListenerRegistration {
+    override fun watchIdentityMessages(roomId:String,sessionId:String,onPage:(IdentityChatPage)->Unit,onError: (GameReadError)->Unit):ListenerRegistration {
         val now=System.currentTimeMillis()
         onPage(IdentityChatPage(listOf(IdentityChatMessage("one","토끼","나는 즉흥 여행이 좋아.",now-90000),
             IdentityChatMessage("two","부엉이","계획이 있어야 편하지!",now-60000),
@@ -60,7 +62,7 @@ internal class CaptureGameRepository(
             IdentityChatMessage("four","고양이","나는 미리 계획하는 게 좋아!",now-15000)),null,false))
         return ListenerRegistration {}
     }
-    override fun watchLiarMessages(roomId:String,sessionId:String,onPage:(LiarChatPage)->Unit,onError:(String)->Unit):ListenerRegistration {
+    override fun watchLiarMessages(roomId:String,sessionId:String,onPage:(LiarChatPage)->Unit,onError: (GameReadError)->Unit):ListenerRegistration {
         val now=System.currentTimeMillis()
         onPage(LiarChatPage(listOf(LiarChatMessage("one","friend1","아침에 꼭 필요한 것 같아.",now-60000),
             LiarChatMessage("two","friend2","나는 따뜻한 게 더 좋아.",now-30000)),null,false))

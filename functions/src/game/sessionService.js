@@ -137,6 +137,16 @@ function requireScoreResult(result,participants){
 
 function submissionId(uid,round,phase){return sha([uid,round,phase]);}
 
+function rememberCompletedBalanceSession(tx, roomRef, session, nowMillis) {
+  if (session.gameId !== "balance") return;
+  const completedAt = Timestamp.fromMillis(nowMillis);
+  for (const playerId of participantIds(session)) {
+    tx.set(roomRef.collection("recentCompletedGameSessions").doc(playerId), {
+      balance: session.sessionId, completedAt
+    }, {merge: true});
+  }
+}
+
 async function createGameSession(db,request){
   const uid=authUid(request);
   const {roomId,game,mode,requestId}=parseCreate(request.data);
@@ -252,8 +262,26 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
     const participants=participantIds(session);
     const timestamp=now();
 
+    // Membership can change before the deadline sweep sees this session.
+    // Read the whole roster atomically with the action and any settlement.
+    let hasRevokedParticipant = false;
+    if (["submit", "advance"].includes(kind) && !LOBBY_PHASES.has(session.phase)) {
+      requireParticipant(session, uid);
+      const members = await Promise.all(participants.map(playerId =>
+        tx.get(roomRef.collection("members").doc(playerId))));
+      hasRevokedParticipant = members.some(member =>
+        !member.exists || member.get("status") !== "active");
+    }
+
     let lastGuess=null;
-    if(kind==="join" || kind==="set_ready"){
+    if (hasRevokedParticipant) {
+      phase = session.phase === "reveal" && session.settlementId ? "finished" : "cancelled";
+      changes = {phase, phaseEndsAt: null};
+      extraWrites.push(() => tx.update(roomRef, {activeGameSessionId: null}));
+      if (phase === "finished") {
+        extraWrites.push(() => rememberCompletedBalanceSession(tx, roomRef, session, timestamp));
+      }
+    } else if(kind==="join" || kind==="set_ready"){
       const update=changeLobby(session,uid,kind,env.payload.ready);
       if(!update.changed)unchanged=true;
       else{
@@ -339,7 +367,7 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
       if(session.gameId==="identity" && session.phase==="voting" &&
          changes.submissionCount===participants.length)lastGuess=clean;
     }
-    if(kind==="advance" || lastGuess){
+    if(!hasRevokedParticipant && (kind==="advance" || lastGuess)){
       requireParticipant(session,uid);
       if(!session.phaseEndsAt || !["assigning","playing","voting","reveal"].includes(session.phase)){
         throw new HttpsError("failed-precondition","마감 가능한 단계가 아닙니다.");
@@ -467,15 +495,7 @@ async function gameSessionAction(db,request,rules=productionRules,now=Date.now){
         changes.phaseEndsAt=null;
         if(session.settlementId)changes.publicState=session.publicState;
         extraWrites.push(()=>tx.update(roomRef,{activeGameSessionId:null}));
-        if(session.gameId==="balance"){
-          extraWrites.push(()=>{
-            for(const playerId of participants){
-              tx.set(roomRef.collection("recentCompletedGameSessions").doc(playerId),{
-                balance:env.sessionId,completedAt:Timestamp.fromMillis(timestamp)
-              },{merge:true});
-            }
-          });
-        }
+        extraWrites.push(() => rememberCompletedBalanceSession(tx, roomRef, session, timestamp));
       }else{
         validateTimer(moved.durationMs);
         changes.phaseEndsAt=Timestamp.fromMillis(timestamp+moved.durationMs);
@@ -649,6 +669,9 @@ async function cancelRevokedDueSession(db,roomRef,sessionRef,nowMillis){
     if(room.exists && room.get("activeGameSessionId")===sessionRef.id){
       tx.update(roomRef,{activeGameSessionId:null});
     }
+    if (settled) {
+      rememberCompletedBalanceSession(tx, roomRef, doc.data(), nowMillis);
+    }
     return {status:settled?"advanced":"cancelled"};
   });
 }
@@ -698,7 +721,9 @@ async function expireDueGameSessions(db,rules=productionRules,now=Date.now){
         rulesVersion:session.rulesVersion,expectedRevision:session.revision,
         requestId,payload:{kind:"advance"}
       }},rules,now);
-      counts[moved.deduplicated?"skipped":"advanced"]++;
+      if (moved.deduplicated) counts.skipped++;
+      else if (moved.phase === "cancelled") counts.cancelled++;
+      else counts.advanced++;
     }catch(error){
       if(["aborted","failed-precondition","permission-denied"].includes(error?.code)){
         counts.skipped++;

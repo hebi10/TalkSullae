@@ -33,6 +33,7 @@ internal data class IdentityGameState(
     val otherGameActive: Boolean = false,
     val messages: List<IdentityChatMessage> = emptyList(),
     val loading: Boolean = true,
+    val reconnecting: Boolean = false,
     val busy: Boolean = false,
     val sending: Boolean = false,
     val error: String? = null,
@@ -59,6 +60,8 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
     private var older: List<IdentityChatMessage> = emptyList()
     private var oldestCursor: DocumentSnapshot? = null
     private var sessionGeneration: Long = 0
+    private var connectionGeneration: Long = 0
+    private var roomAccessConfirmed = true
     private var personalRequestRevision: Long? = null
     private var personalRefreshPending: Boolean = false
 
@@ -71,6 +74,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
     }
 
     fun stop() {
+        roomAccessConfirmed = true
         sessionGeneration++
         personalRequestRevision = null
         personalRefreshPending = false
@@ -88,26 +92,69 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
     }
 
     fun refresh() {
+        val connection = connectionGeneration
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         val generation = sessionGeneration
         mutable.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             try {
                 val active = repository.findActiveSession(room)
-                if(generation != sessionGeneration || roomId != room) return@launch
+                if(generation != sessionGeneration || connection != connectionGeneration || roomId != room) return@launch
                 if(active == null){
                     unbind()
-                    mutable.update { it.copy(
-                        loading = false, session = null, personal = null,
-                        otherGameActive = false
-                    ) }
+                    mutable.value = IdentityGameState(loading = false)
                 }else bind(room,active)
             }catch(e: Exception){
-                if(generation == sessionGeneration && roomId == room){
+                if(generation == sessionGeneration && connection == connectionGeneration && roomId == room){
                     invalidateAccess(e.localizedMessage ?: "게임 조회에 실패했습니다.")
                 }
             }
         }
+    }
+
+    fun setRoomAccessConfirmed(confirmed: Boolean) {
+        if (roomAccessConfirmed == confirmed) return
+        roomAccessConfirmed = confirmed
+        if (!confirmed) {
+            pauseForConnection()
+            return
+        }
+        if (!mutable.value.reconnecting) return
+        val room = roomId ?: return
+        val id = sessionId
+        if (id == null) {
+            mutable.update { it.copy(reconnecting = false) }
+            refresh()
+            return
+        }
+        sessionGeneration++
+        sessionListener?.remove()
+        sessionListener = null
+        bind(room, id)
+    }
+
+    private fun pauseForConnection() {
+        if (mutable.value.reconnecting) return
+        connectionGeneration++
+        personalRequestRevision = null
+        personalRefreshPending = false
+        messageListener?.remove()
+        messageListener = null
+        recent = emptyList()
+        older = emptyList()
+        oldestCursor = null
+        mutable.update { it.copy(
+            session = null, personal = null, personalLoading = false,
+            personalError = null, messages = emptyList(), canLoadOlder = false,
+            loadingOlder = false, loading = false, busy = false, sending = false,
+            reconnecting = true, error = null, info = null
+        ) }
+    }
+
+    private fun handleReadError(error: GameReadError) {
+        if (error.waitingForServer) pauseForConnection()
+        else invalidateAccess(error.message)
     }
 
     private fun invalidateAccess(message: String) {
@@ -138,20 +185,22 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
             mutable.update { it.copy(loading = false) }
             return
         }
+        val sameSession = sessionId == id
         unbind()
+        if (!sameSession) mutable.value = IdentityGameState()
         sessionId = id
         val generation = sessionGeneration
         sessionListener = repository.watchSession(room,id, { snapshot ->
             if(generation != sessionGeneration || sessionId != id) return@watchSession
             if(snapshot == null){
                 invalidateAccess("게임 세션이 없어졌습니다.")
-            }else if(snapshot.fromCache){
-                invalidateAccess("서버에서 게임 접근 권한을 확인할 수 없습니다.")
+            }else if(!roomAccessConfirmed || snapshot.fromCache){
+                pauseForConnection()
             }else{
                 if(snapshot.session.gameId != "identity"){
                     mutable.update { it.copy(
                         session = null, personal = null, loading = false,
-                        otherGameActive = true, messages = emptyList()
+                        otherGameActive = true, reconnecting = false, messages = emptyList()
                     ) }
                     return@watchSession
                 }
@@ -161,6 +210,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
                         session = snapshot,
                         loading = false,
                         otherGameActive = false,
+                        reconnecting = false,
                         error = null,
                         personal = if(member) it.personal else null,
                         personalLoading = if(member) it.personalLoading else false,
@@ -182,7 +232,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
             }
         }, { error ->
             if(generation == sessionGeneration && sessionId == id){
-                invalidateAccess(error)
+                handleReadError(error)
             }
         })
     }
@@ -198,6 +248,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
 
 
     private fun refreshPersonal(room: String,id: String,generation: Long) {
+        val connection = connectionGeneration
         val expectedRevision = mutable.value.session?.session?.revision ?: return
         if(mutable.value.personalLoading) {
             if(personalRequestRevision != expectedRevision) personalRefreshPending = true
@@ -208,7 +259,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
         viewModelScope.launch {
             try {
                 val (returned, personal) = repository.restoreMySession(room,id)
-                if(generation == sessionGeneration && sessionId == id){
+                if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
                     val current = mutable.value.session?.session
                     when {
                         current?.revision != expectedRevision -> personalRefreshPending = true
@@ -230,13 +281,13 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
                     }
                 }
             }catch(_: Exception) {
-                if(generation == sessionGeneration && sessionId == id){
+                if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
                     mutable.update { it.copy(
                         personalError = "개인 별칭을 복원하지 못했습니다. 다시 불러와 주세요."
                     ) }
                 }
             }finally {
-                if(generation == sessionGeneration && sessionId == id){
+                if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
                     personalRequestRevision = null
                     mutable.update { it.copy(personalLoading = false) }
                     if(personalRefreshPending) {
@@ -255,9 +306,10 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
         )
 
     private fun watchMessages(room: String,id: String,generation: Long) {
+        val connection = connectionGeneration
         if(messageListener != null) return
         messageListener = repository.watchIdentityMessages(room,id, { page ->
-            if(generation != sessionGeneration || sessionId != id) return@watchIdentityMessages
+            if(generation != sessionGeneration || connection != connectionGeneration || sessionId != id) return@watchIdentityMessages
             val ids = page.messages.map { it.id }.toSet()
             older = (older + recent.filterNot { it.id in ids })
                 .associateBy { it.id }.values.toList()
@@ -268,13 +320,23 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
                 canLoadOlder = page.hasMore || it.canLoadOlder
             ) }
         }, { message ->
-            if(generation == sessionGeneration && sessionId == id){
-                invalidateAccess(message)
+            if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
+                if (message.waitingForServer) {
+                    pauseForConnection()
+                    sessionGeneration++
+                    sessionListener?.remove()
+                    sessionListener = null
+                    bind(room, id)
+                } else {
+                    invalidateAccess(message.message)
+                }
             }
         })
     }
 
     fun loadOlder() {
+        val connection = connectionGeneration
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         val id = sessionId ?: return
         val cursor = oldestCursor ?: return
@@ -284,7 +346,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
         viewModelScope.launch {
             try{
                 val page = repository.loadOlderIdentityMessages(room,id,cursor)
-                if(generation == sessionGeneration && sessionId == id){
+                if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
                     older = (older + page.messages).associateBy { it.id }.values.toList()
                     if(page.cursor != null) oldestCursor = page.cursor
                     mutable.update { it.copy(
@@ -292,11 +354,11 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
                     ) }
                 }
             }catch(_: Exception){
-                if(generation == sessionGeneration){
+                if(generation == sessionGeneration && connection == connectionGeneration){
                     mutable.update { it.copy(info = "과거 메시지 조회에 실패했습니다.") }
                 }
             }finally{
-                if(generation == sessionGeneration){
+                if(generation == sessionGeneration && connection == connectionGeneration){
                     mutable.update { it.copy(loadingOlder = false) }
                 }
             }
@@ -304,6 +366,8 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
     }
 
     fun create() {
+        val connection = connectionGeneration
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         if(mutable.value.busy || mutable.value.session != null ||
             mutable.value.otherGameActive) return
@@ -312,13 +376,13 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
         viewModelScope.launch {
             try{
                 val id = repository.createSession(room,"identity","realtime",UUID.randomUUID().toString())
-                if(generation == sessionGeneration && roomId == room) bind(room,id)
+                if(generation == sessionGeneration && connection == connectionGeneration && roomId == room) bind(room,id)
             }catch(e:Exception){
-                if(generation == sessionGeneration){
+                if(generation == sessionGeneration && connection == connectionGeneration){
                     mutable.update { it.copy(error = e.localizedMessage ?: "게임 생성에 실패했습니다.") }
                 }
             }finally{
-                if(generation == sessionGeneration) mutable.update { it.copy(busy = false) }
+                if(generation == sessionGeneration && connection == connectionGeneration) mutable.update { it.copy(busy = false) }
             }
         }
     }
@@ -352,6 +416,8 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
     }
 
     private fun submitAction(pending: PendingIdentityAction) {
+        val connection = connectionGeneration
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         val id = sessionId ?: return
         val generation = sessionGeneration
@@ -362,12 +428,12 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
                     room,id,pending.gameId,pending.rulesVersion,pending.revision,
                     pending.requestId,pending.payload
                 )
-                if(generation == sessionGeneration && sessionId == id){
+                if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
                     mutable.update { it.copy(pendingAction = null,error = null) }
                     refreshPersonal(room,id,generation)
                 }
             }catch(e:Exception){
-                if(generation == sessionGeneration && sessionId == id){
+                if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
                     if(e.isRejectedGameAction()){
                         mutable.update { it.copy(pendingAction = null, info = e.localizedMessage) }
                         refresh()
@@ -379,7 +445,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
                     }
                 }
             }finally{
-                if(generation == sessionGeneration) mutable.update { it.copy(busy = false) }
+                if(generation == sessionGeneration && connection == connectionGeneration) mutable.update { it.copy(busy = false) }
             }
         }
     }
@@ -412,6 +478,8 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
     }
 
     private fun submitMessage(pending: PendingIdentityMessage) {
+        val connection = connectionGeneration
+        if (!roomAccessConfirmed || mutable.value.reconnecting) return
         val room = roomId ?: return
         val id = sessionId ?: return
         val generation=sessionGeneration
@@ -419,13 +487,13 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
         viewModelScope.launch {
             try{
                 repository.sendIdentityMessage(room,id,pending.requestId,pending.text)
-                if(generation == sessionGeneration && sessionId == id){
+                if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
                     mutable.update { it.copy(
                         sending = false,pendingMessage = null,draft = "",error = null
                     ) }
                 }
             }catch(e:Exception){
-                if(generation == sessionGeneration && sessionId == id){
+                if(generation == sessionGeneration && connection == connectionGeneration && sessionId == id){
                     mutable.update { it.copy(
                         sending = false,
                         error = (e.localizedMessage ?: "익명 메시지 전송 실패") + " · 같은 메시지 재시도 가능"

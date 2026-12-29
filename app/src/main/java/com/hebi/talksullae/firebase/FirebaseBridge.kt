@@ -15,6 +15,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.hebi.talksullae.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -71,14 +72,34 @@ class GoogleLogin(private val activity: Activity) {
 
     suspend fun signOut() {
         if (FirebaseBridge.isReady(activity)) {
-            withTimeoutOrNull(2500L) {
-                PushDeviceRepository(activity).disableOnSignOut()
-            }
-            FirebaseAuth.getInstance().signOut()
-            EncryptedRoomDraftStore.clearAll(activity)
+            completeLocalSignOut(
+                disablePush = { PushDeviceRepository(activity).disableOnSignOut() },
+                clearAuth = { FirebaseAuth.getInstance().signOut() },
+                clearDrafts = { EncryptedRoomDraftStore.clearAll(activity) }
+            )
         }
         runCatching {
             CredentialManager.create(activity).clearCredentialState(ClearCredentialStateRequest())
+        }
+    }
+}
+
+internal suspend fun completeLocalSignOut(
+    disablePush: suspend () -> Unit,
+    clearAuth: () -> Unit,
+    clearDrafts: () -> Unit
+) {
+    try {
+        withTimeoutOrNull(2500L) { disablePush() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // A remote notification failure must not keep the local account signed in.
+    } finally {
+        try {
+            clearAuth()
+        } finally {
+            clearDrafts()
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.hebi.talksullae
 
+import com.hebi.talksullae.firebase.RoomReadError
+
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.activity.ComponentActivity
@@ -261,18 +263,18 @@ private class SampleRoomsRepository(
     private var sample = room
     private var roomListener: ((CloudRoom?) -> Unit)? = null
 
-    override fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit, onError: (String) -> Unit): ListenerRegistration {
+    override fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration {
         onResult(listOf(CloudRoomIndex(sample.id, sample.name, "active"), CloudRoomIndex("sample-pending", "동네 친구들", "pending")))
         return ListenerRegistration {}
     }
 
-    override fun watchRoom(roomId: String, onResult: (CloudRoom?) -> Unit, onError: (String) -> Unit): ListenerRegistration {
+    override fun watchRoom(roomId: String, onResult: (CloudRoom?) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration {
         roomListener = onResult
         onResult(sample)
         return ListenerRegistration { roomListener = null }
     }
 
-    override fun watchMembers(roomId: String, onResult: (List<CloudMember>) -> Unit, onError: (String) -> Unit): ListenerRegistration {
+    override fun watchMembers(roomId: String, onResult: (List<CloudMember>) -> Unit, onError: (RoomReadError) -> Unit): ListenerRegistration {
         onResult(players + CloudMember("sample-pending", "하늘", "pending", "판다"))
         return ListenerRegistration {}
     }

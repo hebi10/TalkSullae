@@ -41,8 +41,50 @@ object InviteLinkCodec {
         return code.takeIf(::validCode)
     }
 
+    private const val TITLE = " 톡술래 초대"
+    private const val CODE_LABEL = "초대 코드: "
+    private const val INSTALL = "https://play.google.com/store/apps/details?id=com.hebi.talksullae"
+    private const val TESTING = "https://play.google.com/apps/testing/com.hebi.talksullae"
+    private const val PASTE = "링크가 열리지 않으면 톡술래 ‘내 방’에 이 메시지를 붙여 넣으세요. 인식되지 않으면 아래 코드만 입력하세요."
+    private const val OLD_PASTE = "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요."
+
+    fun shareMessage(
+        roomName: String,
+        code: String,
+        webEnabled: Boolean = BuildConfig.INVITE_WEB_ENABLED
+    ): String? {
+        if (roomName.isBlank() || roomName.any { it == '\r' || it == '\n' }) return null
+        val link = encode(code, webEnabled) ?: return null
+        return "$roomName$TITLE\n$link\n\n" +
+            "앱이 없다면 Google Play에서 톡술래를 설치해 주세요.\n$INSTALL\n" +
+            "비공개 테스트 초대를 받은 경우에는 등록된 계정으로 참여해 주세요.\n$TESTING\n\n" +
+            "$PASTE\n$CODE_LABEL$code"
+    }
+
     fun normalizeInput(value: String): String? {
-        val input = value.trim()
-        return if (validCode(input)) input else read(input)
+        if (value.length > 2048) return null
+        val input = value.trim().replace("\r\n", "\n")
+        if (validCode(input)) return input
+        if (input.startsWith(CODE_LABEL) && '\n' !in input) {
+            return input.removePrefix(CODE_LABEL).takeIf(::validCode)
+        }
+        if ('\n' !in input) return read(input)
+
+        // A copied invitation must match one complete share, including both
+        // identical codes and the allowed app, store and testing destinations.
+        val lines = input.lines()
+        if ((lines.size != 5 && lines.size != 10) || !lines.first().endsWith(TITLE)) return null
+        val roomName = lines.first().removeSuffix(TITLE)
+        if (roomName.isBlank()) return null
+        val code = read(lines[1]) ?: return null
+        // Version 0.5.0 shared a five-line invitation with only the app link.
+        if (lines.size == 5) {
+            val link = encode(code, webEnabled = false) ?: return null
+            val original = "$roomName$TITLE\n$link\n\n$CODE_LABEL$code\n" +
+                "앱 설치 후 링크를 다시 열거나 초대 코드를 입력해 주세요."
+            return code.takeIf { input == original }
+        }
+        val expected = shareMessage(roomName, code, lines[1].startsWith("https://")) ?: return null
+        return code.takeIf { input == expected || input == expected.replace(PASTE, OLD_PASTE) }
     }
 }

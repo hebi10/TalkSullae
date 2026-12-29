@@ -117,7 +117,7 @@ fun OnboardingScreen(
                 Text("닉네임과 아바타를 선택해 UI를 체험해 보세요.", style = MaterialTheme.typography.bodyMedium)
                 PreviewNotice("아래 닉네임과 아바타는 기기 내 데모에서 사용합니다.")
             } else {
-                Text("Google 로그인 후 실제 닉네임을 설정할 수 있습니다.")
+                Text("Google 계정으로 로그인하고 사용할 닉네임을 정해 주세요.")
             }
             if (allowDemo) OutlinedTextField(
                 value = nickname,
@@ -141,7 +141,7 @@ fun OnboardingScreen(
                 }
             }
             ContentCard {
-                Text("온라인 로그인", style = MaterialTheme.typography.titleSmall)
+                Text("Google 로그인", style = MaterialTheme.typography.titleSmall)
                 Text(if (onGoogleSignIn == null) "온라인 로그인에 연결할 수 없습니다."
                      else "Google 계정으로 로그인해 온라인 방을 이용할 수 있습니다.")
                 val googleLabel = if (signInBusy) "Google 로그인 진행 중…" else "Google 계정으로 로그인"

@@ -44,7 +44,10 @@ internal fun OnlineBalanceGameHost(
     uid:String,roomId:String,roomName:String,ownerId:String,
     members:List<CloudMember>,onBack:()->Unit,
     repository:OnlineGameSessionRepository?=null,
-    onRecords: (() -> Unit)? = null
+    onRecords: (() -> Unit)? = null,
+    roomAccessConfirmed: Boolean = true,
+    roomActiveSessionId: String? = null,
+    onResumeGame: ((String) -> Unit)? = null
 ){
     val repo=remember(repository){repository?:FirestoreOnlineGameSessionRepository()}
     val factory=remember(repo){
@@ -59,6 +62,14 @@ internal fun OnlineBalanceGameHost(
         vm.start(roomId,uid)
         onDispose{vm.stop()}
     }
+    DisposableEffect(vm, roomAccessConfirmed) {
+        vm.setRoomAccessConfirmed(roomAccessConfirmed)
+        onDispose {}
+    }
+    if (!roomAccessConfirmed) {
+        RoomConnectionPending(onBack)
+        return
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val session=state.session
     val phase=session?.session?.phase
@@ -67,7 +78,9 @@ internal fun OnlineBalanceGameHost(
     val options=(session?.publicState?.get("options") as? List<*>)
         ?.mapNotNull{it as? String}.orEmpty()
     val mode=session?.mode?.wireValue
-    var asyncMode by remember {mutableStateOf(false)}
+    var asyncMode by remember(session?.session?.sessionId) {
+        mutableStateOf(mode == "async")
+    }
     var choice by remember(session?.session?.sessionId,phase){mutableStateOf("")}
     var target by remember(session?.session?.sessionId,phase){mutableStateOf("")}
     var prediction by remember(session?.session?.sessionId,phase){mutableStateOf("")}
@@ -81,6 +94,7 @@ internal fun OnlineBalanceGameHost(
         }
     }
     val remaining=deadline?.let{max(0L,(it-now+999L)/1000L)}
+    RequestDueGameAdvance(repo, state.session, uid, remaining)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
             .padding(horizontal=16.dp,vertical=12.dp).testTag("balance-game-host"),
@@ -89,7 +103,7 @@ internal fun OnlineBalanceGameHost(
         Row(Modifier.fillMaxWidth()){
             Text("밸런스 예측 · $roomName",Modifier.weight(1f),
                 style=MaterialTheme.typography.titleLarge)
-            TextButton(onClick=onBack){Text("방 관리")}
+            TextButton(onClick=onBack){Text("게임 목록")}
         }
         Text("내 A/B 선택을 제출한 뒤 다른 친구의 선택을 예측합니다.")
         if(state.loading)CircularProgressIndicator()
@@ -102,29 +116,46 @@ internal fun OnlineBalanceGameHost(
             }
         }
         state.info?.let{Text(it)}
-        if(state.pending!=null&&!state.busy){
+        if (state.pending != null && !state.busy && !state.reconnecting){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 TextButton(onClick=vm::retryAction){Text("같은 요청 재시도")}
                 TextButton(onClick=vm::discardFailedAction){Text("서버 상태 다시 확인")}
             }
         }
-        if(state.otherGameActive){
+        if (uid == ownerId && !state.loading && !state.otherGameActive && !state.reconnecting &&
+            (session == null || phase == GamePhase.FINISHED || phase == GamePhase.CANCELLED)) {
+            Text("게임 방식")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { asyncMode = false },
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("balance-mode-realtime")
+                ) {
+                    Text("실시간" + if (!asyncMode) " · 선택됨" else "")
+                }
+                OutlinedButton(
+                    onClick = { asyncMode = true },
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("balance-mode-async")
+                ) {
+                    Text("비동기" + if (asyncMode) " · 선택됨" else "")
+                }
+            }
+        }
+        RoomGameUpdates(
+            roomId, roomActiveSessionId, session,
+            waiting = session == null && !state.loading && !state.reconnecting && !state.busy,
+            otherGameActive = state.otherGameActive && !state.reconnecting,
+            repository = repo, refresh = vm::refresh, onResume = onResumeGame
+        )
+        if (state.reconnecting) {
+            Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
+        } else if (state.otherGameActive) {
             Text("다른 게임이 진행 중입니다. 해당 게임 종료 후 시작해 주세요.")
             OutlinedButton(onClick=vm::refresh){Text("게임 다시 확인")}
         }else if(!state.loading&&session==null){
             Text("진행 중인 밸런스 게임이 없습니다.")
             if(uid==ownerId){
-                Text("게임 방식")
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedButton(onClick={asyncMode=false},
-                        modifier=Modifier.testTag("balance-mode-realtime")){
-                        Text("실시간"+if(!asyncMode)" · 선택됨" else "")
-                    }
-                    OutlinedButton(onClick={asyncMode=true},
-                        modifier=Modifier.testTag("balance-mode-async")){
-                        Text("비동기"+if(asyncMode)" · 선택됨" else "")
-                    }
-                }
                 PrimaryAction("새 밸런스 게임 만들기",onClick={vm.create(asyncMode)},
                     enabled=!state.busy,modifier=Modifier.fillMaxWidth()
                         .testTag("balance-create"))
@@ -255,7 +286,7 @@ internal fun OnlineBalanceGameHost(
                         modifier=Modifier.testTag("balance-result"))
                 }
                 if(phase==GamePhase.FINISHED){
-                    OutlinedButton(onClick=onBack,modifier=Modifier.fillMaxWidth()){Text("방으로 돌아가기")}
+                    OutlinedButton(onClick=onBack,modifier=Modifier.fillMaxWidth()){Text("게임 목록으로 돌아가기")}
                     OutlinedButton(
                         onClick=vm::refresh,enabled=!state.busy,
                         modifier=Modifier.fillMaxWidth().testTag("balance-next-refresh")

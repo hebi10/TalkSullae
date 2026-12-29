@@ -46,6 +46,29 @@ def function_names(items):
     })
 
 
+def function_revisions(expected, live):
+    """Report deployment metadata only. A Cloud Run revision is not a Git commit."""
+    report = {}
+    for item in live:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name", "")).rsplit("/", 1)[-1]
+        if name not in expected:
+            continue
+        service = item.get("serviceConfig")
+        revision = service.get("revision") if isinstance(service, dict) else None
+        updated = item.get("updateTime")
+        state = item.get("state")
+        report[name] = {
+            "revision": revision if isinstance(revision, str) and
+                re.fullmatch(r"[a-z][a-z0-9-]{0,62}", revision) else None,
+            "updated": updated if isinstance(updated, str) and
+                re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)", updated) else None,
+            "active": state == "ACTIVE" if state else None,
+        }
+    return report
+
+
 def index_signature(item):
     group = item.get("collectionGroup")
     if not group:
@@ -102,6 +125,8 @@ def summarize(expected, live, indexes_expected, indexes_deployed,
               field_expected=(), field_deployed=None, appcheck=None):
     names = set(function_names(live))
     missing = sorted(set(expected) - names)
+    revisions = function_revisions(expected, live)
+    inactive = sorted(name for name, item in revisions.items() if item["active"] is False)
     bad_indexes = missing_indexes(indexes_expected, indexes_deployed)
     bad_fields = missing_field_overrides(field_expected, field_deployed or {})
     schedule_names = [str(item.get("name", "")).rsplit("/", 1)[-1]
@@ -119,7 +144,7 @@ def summarize(expected, live, indexes_expected, indexes_deployed,
         if name not in not_scheduled and not any(name in job for job in enabled)
     ]
     matches = (
-        not missing and not bad_indexes and not bad_fields and
+        not missing and not inactive and not bad_indexes and not bad_fields and
         same_rules(rules_source, rules_deployed) and
         not not_scheduled and not paused and bool(database.get("name"))
     )
@@ -128,6 +153,8 @@ def summarize(expected, live, indexes_expected, indexes_deployed,
             "expected_source_function_count": len(expected),
             "deployed_function_count": len(names),
             "missing_source_functions": missing,
+            "inactive_source_functions": inactive,
+            "function_revisions": revisions,
             "index_groups_missing_or_unready": bad_indexes,
             "field_indexes_missing_or_unready": bad_fields,
             "app_check": appcheck or {"registration": "not_checked", "firestore_enforcement": "not_checked"},

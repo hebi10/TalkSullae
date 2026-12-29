@@ -1,5 +1,6 @@
 package com.hebi.talksullae.ui.rooms
 
+import com.hebi.talksullae.game.online.OnlineGameSessionRepository
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.Icons
@@ -128,13 +129,16 @@ internal fun OnlineRoomWorkspace(
 }
 
 @Composable
-internal fun OnlineGameCatalog(room: CloudRoom, onResume:(String)->Unit, onOpen:(String)->Unit) {
+internal fun OnlineGameCatalog(
+    room: CloudRoom, onResume: (String) -> Unit, onOpen: (String) -> Unit,
+    repository: OnlineGameSessionRepository? = null
+) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("live-game-list"), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("게임 선택", style=MaterialTheme.typography.titleLarge)
         Text("방 멤버 ${room.memberCount}명 · 시작하려면 대기실 참가자가 모두 준비해야 합니다.", style=MaterialTheme.typography.bodySmall,
             color=MaterialTheme.colorScheme.onSurfaceVariant)
-        room.activeGameSessionId?.let { ActiveRoomGameBanner(room.id,it,onResume) }
+        room.activeGameSessionId?.let { ActiveRoomGameBanner(room.id, it, onResume, repository) }
         gamesForRoom(room.memberCount).forEach { game ->
             ContentCard(Modifier.testTag("live-game-card-${game.id}")) {
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp), verticalAlignment=Alignment.Top) {

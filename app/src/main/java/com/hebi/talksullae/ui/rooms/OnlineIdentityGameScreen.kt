@@ -82,7 +82,10 @@ internal fun OnlineIdentityGameHost(
     members: List<CloudMember>,
     onBack: () -> Unit,
     repository: OnlineGameSessionRepository? = null,
-    onRecords: (() -> Unit)? = null
+    onRecords: (() -> Unit)? = null,
+    roomAccessConfirmed: Boolean = true,
+    roomActiveSessionId: String? = null,
+    onResumeGame: ((String) -> Unit)? = null
 ) {
     val repo = remember(repository) { repository ?: FirestoreOnlineGameSessionRepository() }
     val factory = remember(repo) {
@@ -96,6 +99,14 @@ internal fun OnlineIdentityGameHost(
     DisposableEffect(vm, uid, roomId) {
         vm.start(roomId, uid)
         onDispose { vm.stop() }
+    }
+    DisposableEffect(vm, roomAccessConfirmed) {
+        vm.setRoomAccessConfirmed(roomAccessConfirmed)
+        onDispose {}
+    }
+    if (!roomAccessConfirmed) {
+        RoomConnectionPending(onBack)
+        return
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snapshot = state.session
@@ -120,6 +131,7 @@ internal fun OnlineIdentityGameHost(
         }
     }
     val remaining = deadline?.let { max(0L, (it - nowMillis + 999L) / 1000L) }
+    RequestDueGameAdvance(repo, state.session, uid, remaining)
     val canVote = ownAlias != null && !state.hasSubmitted &&
         guessAliases.size == targets.size && guessAliases.isNotEmpty() &&
         selections.keys.containsAll(guessAliases) &&
@@ -143,7 +155,7 @@ internal fun OnlineIdentityGameHost(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "방으로 돌아가기")
+                Icon(Icons.Default.ArrowBack, contentDescription = "게임 목록으로 돌아가기")
             }
             Column(Modifier.weight(1f)) {
                 Text(if (phase == GamePhase.REVEAL || phase == GamePhase.FINISHED)
@@ -159,14 +171,22 @@ internal fun OnlineIdentityGameHost(
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.info?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (state.busy) Text("게임 서버 요청 중…")
-        if (state.pendingAction != null && !state.busy) {
+        if (state.pendingAction != null && !state.busy && !state.reconnecting) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = vm::retryAction) { Text("같은 요청 재시도") }
                 TextButton(onClick = vm::discardFailedAction) { Text("서버 상태 다시 확인") }
             }
         }
 
-        if (state.otherGameActive) {
+        RoomGameUpdates(
+            roomId, roomActiveSessionId, snapshot,
+            waiting = snapshot == null && !state.loading && !state.reconnecting && !state.busy,
+            otherGameActive = state.otherGameActive && !state.reconnecting,
+            repository = repo, refresh = vm::refresh, onResume = onResumeGame
+        )
+        if (state.reconnecting) {
+            Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
+        } else if (state.otherGameActive) {
             Text("이 방에서 다른 게임이 진행 중입니다. 종료한 뒤 너 누구야?를 시작할 수 있습니다.")
             OutlinedButton(onClick = vm::refresh, modifier = Modifier.fillMaxWidth()) {
                 Text("진행 중인 게임 다시 확인")
@@ -387,7 +407,7 @@ internal fun OnlineIdentityGameHost(
             }
             if (phase == GamePhase.FINISHED) {
                 Spacer(Modifier.weight(1f))
-                PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                PrimaryAction("게임 목록으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
             }
             if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
 
