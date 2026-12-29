@@ -83,7 +83,9 @@ internal fun OnlineIdentityGameHost(
     onBack: () -> Unit,
     repository: OnlineGameSessionRepository? = null,
     onRecords: (() -> Unit)? = null,
-    roomAccessConfirmed: Boolean = true
+    roomAccessConfirmed: Boolean = true,
+    roomActiveSessionId: String? = null,
+    onResumeGame: ((String) -> Unit)? = null
 ) {
     val repo = remember(repository) { repository ?: FirestoreOnlineGameSessionRepository() }
     val factory = remember(repo) {
@@ -153,7 +155,7 @@ internal fun OnlineIdentityGameHost(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "방으로 돌아가기")
+                Icon(Icons.Default.ArrowBack, contentDescription = "게임 목록으로 돌아가기")
             }
             Column(Modifier.weight(1f)) {
                 Text(if (phase == GamePhase.REVEAL || phase == GamePhase.FINISHED)
@@ -176,6 +178,12 @@ internal fun OnlineIdentityGameHost(
             }
         }
 
+        RoomGameUpdates(
+            roomId, roomActiveSessionId, snapshot,
+            waiting = snapshot == null && !state.loading && !state.reconnecting && !state.busy,
+            otherGameActive = state.otherGameActive && !state.reconnecting,
+            repository = repo, refresh = vm::refresh, onResume = onResumeGame
+        )
         if (state.reconnecting) {
             Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
         } else if (state.otherGameActive) {
@@ -399,7 +407,7 @@ internal fun OnlineIdentityGameHost(
             }
             if (phase == GamePhase.FINISHED) {
                 Spacer(Modifier.weight(1f))
-                PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                PrimaryAction("게임 목록으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
             }
             if (phase == GamePhase.CANCELLED) Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
 

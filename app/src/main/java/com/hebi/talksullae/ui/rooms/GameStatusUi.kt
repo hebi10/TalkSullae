@@ -67,19 +67,30 @@ internal fun RequestDueGameAdvance(
     uid: String,
     remainingSeconds: Long?
 ) {
-    if (snapshot == null || snapshot.fromCache || remainingSeconds != 0L) return
+    if (snapshot == null || snapshot.fromCache || remainingSeconds == null) return
     val session = snapshot.session
     val deadline = session.deadlineEpochMillis ?: return
     if (session.phase == GamePhase.WAITING || session.phase == GamePhase.READY ||
         session.phase.isTerminal) return
+    // A client can disconnect after the server accepts its last answer but
+    // before asking it to advance. Let another participant finish the handoff.
+    val allSubmitted = when (session.gameId) {
+        "balance" -> (session.phase == GamePhase.PLAYING || session.phase == GamePhase.VOTING) &&
+            snapshot.submissionCount == snapshot.participants.size
+        "liar" -> session.phase == GamePhase.VOTING &&
+            snapshot.submissionCount == (if (snapshot.publicState["notice"] == "guess") 1 else snapshot.participants.size)
+        else -> false
+    }
+    val expired = remainingSeconds == 0L
+    if (!expired && !allSubmitted) return
     val slot = snapshot.participants.map { it.uid }.sorted().indexOf(uid)
     if (slot < 0) return
     val current = rememberUpdatedState(session)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(repository, uid, session.roomId, session.sessionId, session.phase, session.round, deadline) {
-        delay(250L + slot * 1250L)
+    LaunchedEffect(repository, uid, session.roomId, session.sessionId, session.phase, session.round, deadline, expired) {
+        delay((if (expired) 250L else 1500L) + slot * 1250L)
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
-            System.currentTimeMillis() < deadline) return@LaunchedEffect
+            (!allSubmitted && System.currentTimeMillis() < deadline)) return@LaunchedEffect
         val latest = current.value
         try {
             repository.submitAction(

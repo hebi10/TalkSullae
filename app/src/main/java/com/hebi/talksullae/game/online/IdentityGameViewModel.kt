@@ -103,10 +103,7 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
                 if(generation != sessionGeneration || connection != connectionGeneration || roomId != room) return@launch
                 if(active == null){
                     unbind()
-                    mutable.update { it.copy(
-                        loading = false, session = null, personal = null,
-                        otherGameActive = false
-                    ) }
+                    mutable.value = IdentityGameState(loading = false)
                 }else bind(room,active)
             }catch(e: Exception){
                 if(generation == sessionGeneration && connection == connectionGeneration && roomId == room){
@@ -188,7 +185,9 @@ internal class IdentityGameViewModel(private val repository: OnlineGameSessionRe
             mutable.update { it.copy(loading = false) }
             return
         }
+        val sameSession = sessionId == id
         unbind()
+        if (!sameSession) mutable.value = IdentityGameState()
         sessionId = id
         val generation = sessionGeneration
         sessionListener = repository.watchSession(room,id, { snapshot ->

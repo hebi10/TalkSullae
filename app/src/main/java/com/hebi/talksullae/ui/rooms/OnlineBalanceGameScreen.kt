@@ -45,7 +45,9 @@ internal fun OnlineBalanceGameHost(
     members:List<CloudMember>,onBack:()->Unit,
     repository:OnlineGameSessionRepository?=null,
     onRecords: (() -> Unit)? = null,
-    roomAccessConfirmed: Boolean = true
+    roomAccessConfirmed: Boolean = true,
+    roomActiveSessionId: String? = null,
+    onResumeGame: ((String) -> Unit)? = null
 ){
     val repo=remember(repository){repository?:FirestoreOnlineGameSessionRepository()}
     val factory=remember(repo){
@@ -101,7 +103,7 @@ internal fun OnlineBalanceGameHost(
         Row(Modifier.fillMaxWidth()){
             Text("밸런스 예측 · $roomName",Modifier.weight(1f),
                 style=MaterialTheme.typography.titleLarge)
-            TextButton(onClick=onBack){Text("방 관리")}
+            TextButton(onClick=onBack){Text("게임 목록")}
         }
         Text("내 A/B 선택을 제출한 뒤 다른 친구의 선택을 예측합니다.")
         if(state.loading)CircularProgressIndicator()
@@ -140,6 +142,12 @@ internal fun OnlineBalanceGameHost(
                 }
             }
         }
+        RoomGameUpdates(
+            roomId, roomActiveSessionId, session,
+            waiting = session == null && !state.loading && !state.reconnecting && !state.busy,
+            otherGameActive = state.otherGameActive && !state.reconnecting,
+            repository = repo, refresh = vm::refresh, onResume = onResumeGame
+        )
         if (state.reconnecting) {
             Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
         } else if (state.otherGameActive) {
@@ -278,7 +286,7 @@ internal fun OnlineBalanceGameHost(
                         modifier=Modifier.testTag("balance-result"))
                 }
                 if(phase==GamePhase.FINISHED){
-                    OutlinedButton(onClick=onBack,modifier=Modifier.fillMaxWidth()){Text("방으로 돌아가기")}
+                    OutlinedButton(onClick=onBack,modifier=Modifier.fillMaxWidth()){Text("게임 목록으로 돌아가기")}
                     OutlinedButton(
                         onClick=vm::refresh,enabled=!state.busy,
                         modifier=Modifier.fillMaxWidth().testTag("balance-next-refresh")

@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,41 @@ internal fun ActiveRoomGameBanner(
             "진행 중 게임 상태를 확인할 수 없습니다. 게임 탭에서 다시 확인해 주세요.",
             modifier = Modifier.padding(horizontal = 16.dp),
             color = MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+/** A guest may already be on this screen when the host creates the lobby. */
+@Composable
+internal fun RoomGameUpdates(
+    roomId: String,
+    activeSessionId: String?,
+    current: OnlineGameSnapshot?,
+    waiting: Boolean,
+    otherGameActive: Boolean,
+    repository: OnlineGameSessionRepository,
+    refresh: () -> Unit,
+    onResume: ((String) -> Unit)?
+) {
+    // The initial lookup is owned by the game ViewModel. Queue changes until
+    // that lookup finishes, without restarting it on unrelated room updates.
+    var observed by remember(roomId) { mutableStateOf(activeSessionId) }
+    LaunchedEffect(activeSessionId, waiting) {
+        if (waiting && observed != activeSessionId) {
+            observed = activeSessionId
+            refresh()
+        }
+    }
+    // Keep the last result visible until the player chooses the next game.
+    val finished = current?.session?.phase?.isTerminal == true
+    if (activeSessionId != null && onResume != null &&
+        (otherGameActive || (finished && activeSessionId != current?.session?.sessionId))) {
+        ActiveRoomGameBanner(
+            roomId, activeSessionId,
+            onResume = { gameId ->
+                if (gameId == current?.session?.gameId) refresh() else onResume(gameId)
+            },
+            repository = repository
         )
     }
 }

@@ -30,6 +30,20 @@ data class OnlineRoomsState(
     val info: String? = null,
     val error: String? = null
 ) {
+    fun canChangeMember(roomId: String, uid: String, target: String, operation: String): Boolean {
+        val room = selectedRoom ?: return false
+        if (selectedId != roomId || room.id != roomId || loading || reconnecting ||
+            entries.none { it.id == roomId && it.status == "active" }) return false
+        if (operation == "leave") return target == uid
+        if (room.ownerId != uid || target == uid) return false
+        val status = members.firstOrNull { it.uid == target }?.status
+        return when (operation) {
+            "approve", "reject" -> status == "pending"
+            "remove", "transfer" -> status == "active"
+            else -> false
+        }
+    }
+
     val joinOutcomeEntry: CloudRoomIndex?
         get() = if (loading || reconnecting || error != null) null else entries.firstOrNull { it.id == joinOutcome?.roomId }
 }
@@ -344,7 +358,7 @@ internal class OnlineRoomsViewModel(
         if (!listConfirmed || stateMutable.value.working || stateMutable.value.reconnecting) return false
         val code = InviteLinkCodec.normalizeInput(value)
         if (code == null) {
-            stateMutable.update { it.copy(error = "초대 코드 또는 링크 형식이 올바르지 않습니다.") }
+            stateMutable.update { it.copy(error = "초대를 확인할 수 없습니다. 받은 메시지 한 개 전체나 초대 코드를 붙여 넣어 주세요.") }
             return true
         }
         stateMutable.update { it.copy(joinPreview = null, pendingJoinCode = null, joinOutcome = null) }
@@ -376,14 +390,20 @@ internal class OnlineRoomsViewModel(
         join(code)
     }
 
-    fun manage(roomId: String, memberId: String, operation: String) =
+    fun manage(roomId: String, memberId: String, operation: String) {
+        if (operation == "leave" ||
+            !stateMutable.value.canChangeMember(roomId, uid, memberId, operation)) return
         action("멤버 정보를 변경했습니다.") {
             repository.changeMember(roomId, memberId, operation)
         }
+    }
 
-    fun leave(roomId: String) = action("방을 나갔습니다.") {
-        repository.leaveRoom(roomId)
-        closeRoom()
+    fun leave(roomId: String) {
+        if (!stateMutable.value.canChangeMember(roomId, uid, uid, "leave")) return
+        action("방을 나갔습니다.") {
+            repository.leaveRoom(roomId)
+            if (stateMutable.value.selectedId == roomId) closeRoom()
+        }
     }
 
     private fun closeRoomListeners() {

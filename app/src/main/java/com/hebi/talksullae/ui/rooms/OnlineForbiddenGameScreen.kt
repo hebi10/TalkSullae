@@ -49,7 +49,9 @@ internal fun OnlineForbiddenGameHost(
     members: List<CloudMember>,onBack: () -> Unit,
     repository: OnlineGameSessionRepository? = null,
     onRecords: (() -> Unit)? = null,
-    roomAccessConfirmed: Boolean = true
+    roomAccessConfirmed: Boolean = true,
+    roomActiveSessionId: String? = null,
+    onResumeGame: ((String) -> Unit)? = null
 ) {
     val repo=remember(repository){repository ?: FirestoreOnlineGameSessionRepository()}
     val factory=remember(repo){
@@ -103,7 +105,7 @@ internal fun OnlineForbiddenGameHost(
             Row(Modifier.fillMaxWidth()){
                 Text("금지어 채팅 · $roomName",Modifier.weight(1f),
                     style=MaterialTheme.typography.titleLarge)
-                TextButton(onClick=onBack){Text("방 관리")}
+                TextButton(onClick=onBack){Text("게임 목록")}
             }
             Text("3~10명이 다른 친구의 금지어를 유도합니다. 본인 금지어는 공개되지 않습니다.")
             HorizontalDivider()
@@ -116,6 +118,12 @@ internal fun OnlineForbiddenGameHost(
                     TextButton(onClick=vm::discardFailedAction){Text("서버 상태 재확인")}
                 }
             }
+            RoomGameUpdates(
+                roomId, roomActiveSessionId, snap,
+                waiting = snap == null && !state.loading && !state.reconnecting && !state.busy,
+                otherGameActive = state.otherGameActive && !state.reconnecting,
+                repository = repo, refresh = vm::refresh, onResume = onResumeGame
+            )
             if (state.reconnecting) {
                 Text("게임 연결을 복구하고 있습니다. 연결되면 진행 중인 게임이 다시 표시됩니다.")
             } else if (state.otherGameActive) {
@@ -234,7 +242,7 @@ internal fun OnlineForbiddenGameHost(
                     }
                 }
                 if (phase == GamePhase.FINISHED) {
-                    PrimaryAction("방으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                    PrimaryAction("게임 목록으로 돌아가기", onClick = onBack, modifier = Modifier.fillMaxWidth())
                 }
                 if(phase==GamePhase.CANCELLED)Text("게임이 취소됐습니다. 방으로 돌아가 다른 게임을 열 수 있습니다.")
                 if(uid==ownerId&&phase!=GamePhase.REVEAL&&phase!=GamePhase.FINISHED&&phase!=GamePhase.CANCELLED){

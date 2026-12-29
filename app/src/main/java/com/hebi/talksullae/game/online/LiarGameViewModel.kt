@@ -104,10 +104,7 @@ internal class LiarGameViewModel(private val repository: OnlineGameSessionReposi
                 if(generation != sessionGeneration || connection != connectionGeneration || roomId != room) return@launch
                 if(active == null){
                     unbind()
-                    mutable.update { it.copy(
-                        loading = false, session = null, personal = null,
-                        otherGameActive = false
-                    ) }
+                    mutable.value = LiarGameState(loading = false)
                 }else bind(room,active)
             }catch(e: Exception){
                 if(generation == sessionGeneration && connection == connectionGeneration && roomId == room){
@@ -189,7 +186,9 @@ internal class LiarGameViewModel(private val repository: OnlineGameSessionReposi
             mutable.update { it.copy(loading = false) }
             return
         }
+        val sameSession = sessionId == id
         unbind()
+        if (!sameSession) mutable.value = LiarGameState()
         sessionId = id
         val generation = sessionGeneration
         sessionListener = repository.watchSession(room,id, { snapshot ->

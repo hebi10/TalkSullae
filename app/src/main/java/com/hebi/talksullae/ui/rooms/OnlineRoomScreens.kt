@@ -152,7 +152,9 @@ internal fun OnlineRoomsHost(
             vm.openRoom(created)
         }
     }
-    var confirmation by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var confirmation by remember(uid, state.selectedId, state.selectedRoom?.ownerId, state.reconnecting) {
+        mutableStateOf<Pair<String, String>?>(null)
+    }
     val listAvailable = !state.loading && !state.roomListFailed && !state.reconnecting
     val room = state.selectedRoom
     val selected = state.entries.firstOrNull { it.id == state.selectedId }
@@ -275,13 +277,14 @@ internal fun OnlineRoomsHost(
                     onBack = { roomSection = "chat" }, showHeader = false
                 )
                 "games" -> OnlineGameCatalog(
-                    room = room, onResume = resumeGame, onOpen = { gameId -> resumeGame(gameId) }
+                    room = room, onResume = resumeGame, onOpen = resumeGame,
+                    repository = gameRepository
                 )
                 else -> Column(modifier = Modifier.fillMaxSize()) {
                     room.activeGameSessionId?.let { sessionId ->
                         ActiveRoomGameBanner(
                             roomId = room.id, sessionId = sessionId,
-                            onResume = resumeGame
+                            onResume = resumeGame, repository = gameRepository
                         )
                     }
                     if (isOwner && room.memberCount == 1) {
@@ -321,6 +324,8 @@ internal fun OnlineRoomsHost(
             members = state.members.filter { it.status == "active" },
             repository = gameRepository,
             roomAccessConfirmed = !state.reconnecting,
+            roomActiveSessionId = room.activeGameSessionId,
+            onResumeGame = resumeGame,
             onBack = { balanceVisible = false },
             onRecords = { balanceVisible = false; roomSection = "records" }
         )
@@ -333,6 +338,8 @@ internal fun OnlineRoomsHost(
             members = state.members.filter { it.status == "active" },
             repository = gameRepository,
             roomAccessConfirmed = !state.reconnecting,
+            roomActiveSessionId = room.activeGameSessionId,
+            onResumeGame = resumeGame,
             onBack = { forbiddenVisible = false },
             onRecords = { forbiddenVisible = false; roomSection = "records" }
         )
@@ -348,6 +355,8 @@ internal fun OnlineRoomsHost(
             members = state.members.filter { it.status == "active" },
             repository = gameRepository,
             roomAccessConfirmed = !state.reconnecting,
+            roomActiveSessionId = room.activeGameSessionId,
+            onResumeGame = resumeGame,
             onBack = { liarVisible = false },
             onRecords = { liarVisible = false; roomSection = "records" }
         )
@@ -363,6 +372,8 @@ internal fun OnlineRoomsHost(
             members = state.members.filter { it.status == "active" },
             repository = gameRepository,
             roomAccessConfirmed = !state.reconnecting,
+            roomActiveSessionId = room.activeGameSessionId,
+            onResumeGame = resumeGame,
             onBack = { identityVisible = false },
             onRecords = { identityVisible = false; roomSection = "records" }
         )
@@ -585,7 +596,7 @@ internal fun OnlineRoomsHost(
                     )
                 }
                 val submit: @Composable (Modifier) -> Unit = { modifier ->
-                    PrimaryAction("가입 신청", onClick = { vm.previewInvite(joinCode) },
+                    PrimaryAction("초대 확인", onClick = { vm.previewInvite(joinCode) },
                         modifier = modifier.testTag("online-join-submit"),
                         enabled = joinCode.trim().isNotBlank() && !state.working)
                 }
@@ -602,7 +613,7 @@ internal fun OnlineRoomsHost(
                     }
                 }
             }
-            Text("방장이 전달한 링크 또는 코드를 그대로 붙여넣어 주세요.",
+            Text("받은 초대 메시지 전체를 붙여 넣어도 됩니다. 방을 확인한 뒤 참여할 수 있어요.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -691,18 +702,11 @@ internal fun OnlineRoomsHost(
                             OutlinedButton(
                                 onClick = {
                                     if (!invite.isCurrent(room, System.currentTimeMillis())) return@OutlinedButton
+                                    val message = InviteLinkCodec.shareMessage(room.name, invite.code)
+                                        ?: return@OutlinedButton
                                     val send = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            "${room.name} 톡술래 초대\n$link\n\n" +
-                                                "앱이 없다면 Google Play에서 톡술래를 설치해 주세요.\n" +
-                                                "https://play.google.com/store/apps/details?id=com.hebi.talksullae\n" +
-                                                "비공개 테스트 초대를 받은 경우에는 등록된 계정으로 참여해 주세요.\n" +
-                                                "https://play.google.com/apps/testing/com.hebi.talksullae\n\n" +
-                                                "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요.\n" +
-                                                "초대 코드: ${invite.code}"
-                                        )
+                                        putExtra(Intent.EXTRA_TEXT, message)
                                     }
                                     context.startActivity(Intent.createChooser(send, "친구에게 초대 공유"))
                                 },
@@ -861,6 +865,7 @@ internal fun OnlineRoomsHost(
             onDismissRequest = {
                 if (!state.working) {
                     vm.dismissJoinPreview()
+                    joinCode = ""
                     onInviteCodeHandled()
                 }
             },
@@ -888,9 +893,10 @@ internal fun OnlineRoomsHost(
             },
             confirmButton = {
                 PrimaryAction(
-                    label = "가입 신청",
+                    label = if (preview.requiresApproval) "가입 신청" else "방 참여하기",
                     onClick = {
                         vm.confirmJoin()
+                        joinCode = ""
                         onInviteCodeHandled()
                     },
                     enabled = !state.working,
@@ -901,6 +907,7 @@ internal fun OnlineRoomsHost(
                 TextButton(
                     onClick = {
                         vm.dismissJoinPreview()
+                        joinCode = ""
                         onInviteCodeHandled()
                     },
                     enabled = !state.working
@@ -910,6 +917,10 @@ internal fun OnlineRoomsHost(
     }
 
     confirmation?.let { (targetUid, action) ->
+        if (room == null || !state.canChangeMember(room.id, uid, targetUid, action)) {
+            LaunchedEffect(confirmation) { confirmation = null }
+            return@let
+        }
         val member = state.members.firstOrNull { it.uid == targetUid }
         val title = when (action) {
             "approve" -> "가입 승인"
@@ -929,10 +940,10 @@ internal fun OnlineRoomsHost(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (action == "leave") vm.leave(room?.id ?: "")
-                    else vm.manage(room?.id ?: "", targetUid, action)
+                    if (action == "leave") vm.leave(room.id)
+                    else vm.manage(room.id, targetUid, action)
                     confirmation = null
-                }) { Text("확인") }
+                }, enabled = !state.working) { Text("확인") }
             },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("취소") } }
         )
