@@ -102,6 +102,80 @@ class OnlineRoomGameRecoveryTest {
         waitTag(gameId + "-game-host")
     }
 
+    private fun waitForHost(openedGame: String, createdGame: String = openedGame) {
+        val room = CloudRoom(roomId, "친구 게임방", "", "owner", 4, 0, false)
+        val rooms = Rooms(room, people)
+        val games = Games(
+            CaptureGameRepository(roomId, people.take(3), createdGame, GamePhase.WAITING)
+        ).apply { available = false }
+        val chat = EmptyChatRepository()
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineRoomsHost(
+                    uid = "friend3", accountName = "도윤", onClose = {}, onSignOut = {},
+                    repository = rooms, chatRepository = chat, gameRepository = games
+                )
+            }
+        }
+        openGame(openedGame)
+        waitText("게임 다시 확인")
+        compose.onNodeWithTag("$openedGame-join").assertDoesNotExist()
+        val active = room.copy(activeGameSessionId = "c".repeat(64))
+        compose.runOnIdle {
+            assertEquals(1, games.findCalls)
+            games.available = true
+            rooms.updateRoomSnapshot(active)
+        }
+        if (createdGame != openedGame) {
+            waitTag("active-game-resume")
+            clickTag("active-game-resume")
+            waitTag("$createdGame-game-host")
+            compose.onNodeWithTag("$openedGame-game-host").assertDoesNotExist()
+        }
+        waitTag("$createdGame-join")
+        val lookups = games.findCalls
+        compose.runOnIdle { rooms.updateRoomSnapshot(active.copy(memberCount = 5)) }
+        compose.runOnIdle {
+            assertEquals(lookups, games.findCalls)
+            assertEquals(0, games.actionCalls)
+        }
+    }
+
+    @Test fun earlyIdentityGuestDiscoversTheLobby() = waitForHost("identity")
+    @Test fun earlyLiarGuestDiscoversTheLobby() = waitForHost("liar")
+    @Test fun earlyForbiddenGuestDiscoversTheLobby() = waitForHost("forbidden")
+    @Test fun earlyBalanceGuestDiscoversTheLobby() = waitForHost("balance")
+    @Test fun wrongGameOpensTheCurrentLobbyWithOneTap() = waitForHost("identity", "liar")
+
+    @Test fun pendingApprovalClosesWhenAnotherDeviceApprovesOrTransfersOwnership() {
+        val room = CloudRoom(roomId, "친구 게임방", "", "owner", 3, 1, true)
+        val pending = people.take(3) + people.last().copy(status = "pending")
+        val rooms = Rooms(room, pending)
+        val chat = EmptyChatRepository()
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineRoomsHost(
+                    uid = "owner", accountName = "민지", onClose = {}, onSignOut = {},
+                    repository = rooms, chatRepository = chat
+                )
+            }
+        }
+        waitText("입장")
+        clickText("입장")
+        waitTag("live-room-tab-members")
+        clickTag("live-room-tab-members")
+        clickText("승인")
+        waitText("가입 승인")
+        compose.runOnIdle { rooms.updateMembersSnapshot(people) }
+        compose.onNodeWithText("가입 승인").assertDoesNotExist()
+        compose.runOnIdle { rooms.updateMembersSnapshot(pending) }
+        clickText("승인")
+        waitText("가입 승인")
+        compose.runOnIdle { rooms.updateRoomSnapshot(room.copy(ownerId = "friend1")) }
+        compose.onNodeWithText("가입 승인").assertDoesNotExist()
+        compose.onNodeWithText("승인").assertDoesNotExist()
+    }
+
     @Test fun offlineRoomListHidesCachedNamesAndStillAllowsSignOut() {
         val rooms = Rooms(CloudRoom(roomId, "친구 게임방", "", "owner", 4, 0, false), people)
         var signedOut = false
@@ -308,6 +382,8 @@ class OnlineRoomGameRecoveryTest {
         }
 
         // Ignoring removed here verifies generation checks against queued callbacks.
+        fun updateRoomSnapshot(value: CloudRoom) = roomWatch.result(value)
+        fun updateMembersSnapshot(value: List<CloudMember>) = memberWatch.result(value)
         fun confirmList() = listWatch.result(entries())
         fun confirmRoom() = roomWatch.result(room)
         fun confirmMembers() = memberWatch.result(people)
@@ -331,6 +407,7 @@ class OnlineRoomGameRecoveryTest {
     private class Games(
         private val delegate: OnlineGameSessionRepository
     ) : OnlineGameSessionRepository by delegate {
+        var available = true
         @Volatile var findCalls = 0
         @Volatile var restoreCalls = 0
         @Volatile var sessionSubscriptions = 0
@@ -348,7 +425,7 @@ class OnlineRoomGameRecoveryTest {
 
         override suspend fun findActiveSession(roomId: String): String? {
             findCalls++
-            return delegate.findActiveSession(roomId)
+            return if (available) delegate.findActiveSession(roomId) else null
         }
 
         override fun watchSession(

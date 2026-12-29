@@ -36,6 +36,9 @@ class InviteHostingTests(unittest.TestCase):
     def test_install_actions_preserve_the_invite_page(self):
         page = (ROOT / "hosting/invite/public/talksullae/invite.html").read_text(encoding="utf-8")
         self.assertIn('id="install"', page)
+        # Installation and manual fallback also work if a messenger strips the fragment.
+        self.assertLess(page.index('</section>'), page.index('id="install"'))
+        self.assertIn("초대 메시지 전체", page)
         self.assertIn('href="https://play.google.com/store/apps/details?id=com.hebi.talksullae"', page)
         self.assertIn('href="https://play.google.com/apps/testing/com.hebi.talksullae"', page)
         self.assertEqual(page.count('target="_blank" rel="noopener noreferrer"'), 2)

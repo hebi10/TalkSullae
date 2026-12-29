@@ -5,6 +5,17 @@ from check_firebase_callables import APP_CRITICAL_CALLABLES, unavailable_callabl
 
 
 class FirebaseCallableAvailabilityTests(unittest.TestCase):
+    def test_invite_room_and_gameplay_routes_are_required(self):
+        required = {
+            "createInvitation", "previewInvitation", "requestJoin", "changeMember",
+            "leaveRoom", "sendRoomMessage", "createGameSession", "gameSessionAction",
+            "getMyGameSession", "findActiveGameSession", "findRecentCompletedGameSession",
+            "sendIdentityMessage", "sendLiarMessage", "sendForbiddenMessage",
+        }
+        self.assertTrue(required.issubset(APP_CRITICAL_CALLABLES))
+        self.assertEqual(len(APP_CRITICAL_CALLABLES), len(set(APP_CRITICAL_CALLABLES)))
+        self.assertNotIn("expireGameSessionDeadlines", APP_CRITICAL_CALLABLES)
+
     def test_checks_all_callables_without_sending_a_body_or_credentials(self):
         seen = []
 

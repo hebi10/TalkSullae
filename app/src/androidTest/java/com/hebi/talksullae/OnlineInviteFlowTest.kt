@@ -4,6 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,6 +40,7 @@ class OnlineInviteFlowTest {
     private class PreviewRepository : OnlineRoomsRepository {
         var previewCalls = 0
         var acceptedCalls = 0
+        var lastPreviewCode: String? = null
         var failNextPreview = false
         var failNextList = false
         var requiresApproval = true
@@ -78,6 +83,7 @@ class OnlineInviteFlowTest {
         override suspend fun createInvitation(roomId: String): Invitation = error("not used")
         override suspend fun previewInvitation(code: String): InvitationPreview {
             previewCalls++
+            lastPreviewCode = code
             if (failNextPreview) {
                 failNextPreview = false
                 error("일시적인 연결 오류")
@@ -114,6 +120,34 @@ class OnlineInviteFlowTest {
         compose.onNodeWithText("방 목록 다시 시도").performScrollTo().performClick()
         compose.onNodeWithTag("live-invite-confirm").assertExists()
         compose.runOnIdle { assertEquals(1, repo.previewCalls) }
+    }
+
+    @Test fun pastedFullMessageRequiresExplicitConfirmationAndClearsAfterJoin() {
+        val code = "a".repeat(20) + "." + "B".repeat(43)
+        val repo = PreviewRepository()
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineRoomsHost(
+                    uid = "paste-test", accountName = "민지",
+                    onClose = {}, onSignOut = {}, repository = repo
+                )
+            }
+        }
+        val text = requireNotNull(InviteLinkCodec.shareMessage("친구 게임방", code, false))
+        compose.onNodeWithTag("online-join-code").performScrollTo().performTextInput(text)
+        compose.onNodeWithTag("online-join-submit").performScrollTo().performClick()
+        compose.onNodeWithTag("live-invite-confirm").assertExists()
+        compose.runOnIdle {
+            assertEquals(code, repo.lastPreviewCode)
+            assertEquals(1, repo.previewCalls)
+            assertEquals(0, repo.acceptedCalls)
+        }
+        compose.onNodeWithTag("live-invite-confirm").performClick()
+        compose.onNodeWithText("가입 요청이 접수됐습니다. 방장의 승인을 기다립니다.").assertExists()
+        compose.onNodeWithTag("online-join-code").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
+        )
+        compose.runOnIdle { assertEquals(1, repo.acceptedCalls) }
     }
 
     @Test fun incomingInviteShowsServerPreviewBeforeConfirmedJoin() {

@@ -36,8 +36,10 @@ class BalanceGameComposeTest {
     )
     private inner class Fake(private val phase:GamePhase,
         private val gameId:String="balance",private val submitted:Boolean=false,
-        private val mode:GameMode=GameMode.REALTIME
+        private val mode:GameMode=GameMode.REALTIME,
+        private val submissionCount:Int?=null
     ):OnlineGameSessionRepository {
+        @Volatile var advanceCalls = 0
         @Volatile var lastAction:Map<String,Any>?=null
         @Volatile var createdMode:String?=null
         private fun listener()=object:ListenerRegistration{override fun remove()=Unit}
@@ -50,7 +52,7 @@ class BalanceGameComposeTest {
                 "notice" to if(phase==GamePhase.PLAYING)"choose" else "predict",
                 "prompt" to "둘 중 하나를 선택하세요.",
                 "publishedResult" to "A: 평생 여름 (1명)"),
-            fromCache=false
+            fromCache=false, submissionCount=submissionCount
         )
         override fun watchSession(roomId:String,sessionId:String,
             onResult:(OnlineGameSnapshot?)->Unit,onError: (GameReadError)->Unit):ListenerRegistration {
@@ -75,7 +77,7 @@ class BalanceGameComposeTest {
         override suspend fun submitAction(roomId:String,sessionId:String,
             gameId:String,rulesVersion:Int,revision:Long,requestId:String,
             action:Map<String,Any>):Long {
-            if(action["kind"]!="advance")lastAction=action
+            if(action["kind"]=="advance")advanceCalls++ else lastAction=action
             return revision+1
         }
         override suspend fun restoreMySession(roomId:String,sessionId:String)
@@ -91,6 +93,25 @@ class BalanceGameComposeTest {
             }
         }
     }
+    @Test fun completedAsyncChoicesRecoverWhenTheLastSubmitterDisconnects() {
+        val repo = Fake(GamePhase.PLAYING, submitted = true, mode = GameMode.ASYNC, submissionCount = 2)
+        mount(repo)
+        compose.waitUntil(8000) { repo.advanceCalls == 1 }
+        compose.mainClock.advanceTimeBy(4000)
+        compose.runOnIdle {
+            assertEquals(1, repo.advanceCalls)
+            assertEquals(null, repo.lastAction)
+        }
+    }
+
+    @Test fun partialAsyncChoicesDoNotRequestEarlyAdvance() {
+        val repo = Fake(GamePhase.PLAYING, submitted = true, mode = GameMode.ASYNC, submissionCount = 1)
+        mount(repo)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(6000)
+        compose.runOnIdle { assertEquals(0, repo.advanceCalls) }
+    }
+
     @Test fun ownABSelectionUsesOnlyServerPayload(){
         val repo=Fake(GamePhase.PLAYING)
         mount(repo)
