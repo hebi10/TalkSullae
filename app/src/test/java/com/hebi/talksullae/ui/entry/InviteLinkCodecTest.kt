@@ -2,6 +2,7 @@ package com.hebi.talksullae.ui.entry
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InviteLinkCodecTest {
@@ -45,6 +46,7 @@ class InviteLinkCodecTest {
     @Test fun acceptsCopiedInvitesAfterInstallationInEitherLinkMode() {
         for (web in listOf(false, true)) {
             val text = requireNotNull(InviteLinkCodec.shareMessage("친구 게임방", code, web))
+            assertTrue(text.contains("아래 코드만 입력하세요."))
             assertEquals(code, InviteLinkCodec.normalizeInput(text))
             assertEquals(code, InviteLinkCodec.normalizeInput(text.replace("\n", "\r\n") + "\n"))
             assertEquals(code, InviteLinkCodec.normalizeInput(text.lines().last()))

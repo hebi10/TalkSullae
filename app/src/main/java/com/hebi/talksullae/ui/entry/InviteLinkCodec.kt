@@ -45,7 +45,7 @@ object InviteLinkCodec {
     private const val CODE_LABEL = "초대 코드: "
     private const val INSTALL = "https://play.google.com/store/apps/details?id=com.hebi.talksullae"
     private const val TESTING = "https://play.google.com/apps/testing/com.hebi.talksullae"
-    private const val PASTE = "링크가 열리지 않으면 이 메시지 전체를 복사해 톡술래 앱의 ‘내 방’에 붙여 넣으세요."
+    private const val PASTE = "링크가 열리지 않으면 톡술래 ‘내 방’에 이 메시지를 붙여 넣으세요. 인식되지 않으면 아래 코드만 입력하세요."
     private const val OLD_PASTE = "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요."
 
     fun shareMessage(
