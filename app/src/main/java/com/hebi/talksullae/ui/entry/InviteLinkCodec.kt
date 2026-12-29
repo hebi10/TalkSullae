@@ -44,6 +44,9 @@ object InviteLinkCodec {
     private const val TITLE = " 톡술래 초대"
     private const val CODE_LABEL = "초대 코드: "
     private const val INSTALL = "https://play.google.com/store/apps/details?id=com.hebi.talksullae"
+    private const val ROOM_LABEL = "방 링크: "
+
+    // Receive-only strings for copied invitations from older app versions.
     private const val TESTING = "https://play.google.com/apps/testing/com.hebi.talksullae"
     private const val PASTE = "링크가 열리지 않으면 톡술래 ‘내 방’에 이 메시지를 붙여 넣으세요. 인식되지 않으면 아래 코드만 입력하세요."
     private const val OLD_PASTE = "설치한 뒤 이 초대를 다시 열거나 앱에서 아래 코드를 입력해 주세요."
@@ -55,11 +58,17 @@ object InviteLinkCodec {
     ): String? {
         if (roomName.isBlank() || roomName.any { it == '\r' || it == '\n' }) return null
         val link = encode(code, webEnabled) ?: return null
-        return "$roomName$TITLE\n$link\n\n" +
+        return compactMessage(link, code)
+    }
+
+    private fun compactMessage(link: String, code: String) =
+        "앱 설치: $INSTALL\n$ROOM_LABEL$link\n$CODE_LABEL$code"
+
+    private fun legacyMessage(roomName: String, link: String, code: String) =
+        "$roomName$TITLE\n$link\n\n" +
             "앱이 없다면 Google Play에서 톡술래를 설치해 주세요.\n$INSTALL\n" +
             "비공개 테스트 초대를 받은 경우에는 등록된 계정으로 참여해 주세요.\n$TESTING\n\n" +
             "$PASTE\n$CODE_LABEL$code"
-    }
 
     fun normalizeInput(value: String): String? {
         if (value.length > 2048) return null
@@ -70,9 +79,14 @@ object InviteLinkCodec {
         }
         if ('\n' !in input) return read(input)
 
-        // A copied invitation must match one complete share, including both
-        // identical codes and the allowed app, store and testing destinations.
+        // Match one complete invitation. Never pick one code out of a mixed message.
         val lines = input.lines()
+        if (lines.size == 3) {
+            val rawLink = lines[1].removePrefix(ROOM_LABEL)
+            val code = read(rawLink) ?: return null
+            val link = encode(code, rawLink.startsWith("https://")) ?: return null
+            return code.takeIf { input == compactMessage(link, code) }
+        }
         if ((lines.size != 5 && lines.size != 10) || !lines.first().endsWith(TITLE)) return null
         val roomName = lines.first().removeSuffix(TITLE)
         if (roomName.isBlank()) return null
@@ -84,7 +98,8 @@ object InviteLinkCodec {
                 "앱 설치 후 링크를 다시 열거나 초대 코드를 입력해 주세요."
             return code.takeIf { input == original }
         }
-        val expected = shareMessage(roomName, code, lines[1].startsWith("https://")) ?: return null
+        val link = encode(code, lines[1].startsWith("https://")) ?: return null
+        val expected = legacyMessage(roomName, link, code)
         return code.takeIf { input == expected || input == expected.replace(PASTE, OLD_PASTE) }
     }
 }
