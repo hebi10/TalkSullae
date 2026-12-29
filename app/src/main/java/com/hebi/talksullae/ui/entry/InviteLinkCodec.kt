@@ -73,9 +73,17 @@ object InviteLinkCodec {
         // A copied invitation must match one complete share, including both
         // identical codes and the allowed app, store and testing destinations.
         val lines = input.lines()
-        if (lines.size != 10 || !lines.first().endsWith(TITLE)) return null
+        if ((lines.size != 5 && lines.size != 10) || !lines.first().endsWith(TITLE)) return null
         val roomName = lines.first().removeSuffix(TITLE)
+        if (roomName.isBlank()) return null
         val code = read(lines[1]) ?: return null
+        // Version 0.5.0 shared a five-line invitation with only the app link.
+        if (lines.size == 5) {
+            val link = encode(code, webEnabled = false) ?: return null
+            val original = "$roomName$TITLE\n$link\n\n$CODE_LABEL$code\n" +
+                "앱 설치 후 링크를 다시 열거나 초대 코드를 입력해 주세요."
+            return code.takeIf { input == original }
+        }
         val expected = shareMessage(roomName, code, lines[1].startsWith("https://")) ?: return null
         return code.takeIf { input == expected || input == expected.replace(PASTE, OLD_PASTE) }
     }

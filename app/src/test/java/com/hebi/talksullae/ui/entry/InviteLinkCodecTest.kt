@@ -60,6 +60,20 @@ class InviteLinkCodecTest {
         assertEquals(code, InviteLinkCodec.normalizeInput(legacy))
     }
 
+    @Test fun acceptsOnlyMatchingFiveLineInvitesFromVersion050() {
+        val link = "talksullae://invite?code=$code"
+        val old = "친구 게임방 톡술래 초대\n$link\n\n초대 코드: $code\n" +
+            "앱 설치 후 링크를 다시 열거나 초대 코드를 입력해 주세요."
+        assertEquals(code, InviteLinkCodec.normalizeInput(old))
+        assertEquals(code, InviteLinkCodec.normalizeInput(old.replace("\n", "\r\n")))
+        val other = "c".repeat(20) + "." + "D".repeat(43)
+        assertNull(InviteLinkCodec.normalizeInput(old.replaceFirst(code, other)))
+        assertNull(InviteLinkCodec.normalizeInput(old.replace("talksullae://invite", "https://example.org")))
+        assertNull(InviteLinkCodec.normalizeInput(old.replace("친구 게임방", "")))
+        assertNull(InviteLinkCodec.normalizeInput(old.substringBeforeLast("\n")))
+        assertNull(InviteLinkCodec.normalizeInput(old + "\n" + old))
+    }
+
     @Test fun rejectsMixedLinksOrCodesInsteadOfPickingOneRoom() {
         val other = "c".repeat(20) + "." + "D".repeat(43)
         val text = requireNotNull(InviteLinkCodec.shareMessage("친구 게임방", code, true))

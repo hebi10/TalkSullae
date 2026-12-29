@@ -150,6 +150,34 @@ class OnlineInviteFlowTest {
         compose.runOnIdle { assertEquals(1, repo.acceptedCalls) }
     }
 
+    @Test fun pastedVersion050InvitationCanBeCancelledWithoutJoining() {
+        val code = "a".repeat(20) + "." + "B".repeat(43)
+        val repo = PreviewRepository()
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineRoomsHost(
+                    uid = "paste-old-test", accountName = "민지",
+                    onClose = {}, onSignOut = {}, repository = repo
+                )
+            }
+        }
+        val old = "친구 게임방 톡술래 초대\ntalksullae://invite?code=$code\n\n초대 코드: $code\n" +
+            "앱 설치 후 링크를 다시 열거나 초대 코드를 입력해 주세요."
+        compose.onNodeWithTag("online-join-code").performScrollTo().performTextInput(old)
+        compose.onNodeWithTag("online-join-submit").performScrollTo().performClick()
+        compose.onNodeWithTag("live-invite-confirm").assertExists()
+        compose.onNodeWithText("취소").performClick()
+        compose.onNodeWithTag("live-invite-confirm").assertDoesNotExist()
+        compose.onNodeWithTag("online-join-code").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
+        )
+        compose.runOnIdle {
+            assertEquals(code, repo.lastPreviewCode)
+            assertEquals(1, repo.previewCalls)
+            assertEquals(0, repo.acceptedCalls)
+        }
+    }
+
     @Test fun incomingInviteShowsServerPreviewBeforeConfirmedJoin() {
         val code = "a".repeat(20) + "." + "B".repeat(43)
         val repo = PreviewRepository()
