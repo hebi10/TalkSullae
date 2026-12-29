@@ -255,9 +255,9 @@ internal class CloudRoomsRepository(
                         SnapshotAccess.WAIT -> return@addSnapshotListener
                         SnapshotAccess.HIDE -> {
                             onError(RoomReadError(
-                            "멤버 권한을 서버에서 확인하지 못했습니다.",
-                            waitingForServer = uid != null && uid == auth.currentUser?.uid
-                        ))
+                                "멤버 권한을 서버에서 확인하지 못했습니다.",
+                                waitingForServer = uid != null && uid == auth.currentUser?.uid
+                            ))
                             return@addSnapshotListener
                         }
                         SnapshotAccess.ACCEPT -> Unit

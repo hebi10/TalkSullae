@@ -21,6 +21,7 @@ data class OnlineRoomsState(
     val working: Boolean = false,
     val loading: Boolean = true,
     val reconnecting: Boolean = false,
+    val roomListFailed: Boolean = false,
     val invite: Invitation? = null,
     val joinPreview: InvitationPreview? = null,
     val pendingJoinCode: String? = null,
@@ -102,7 +103,7 @@ internal class OnlineRoomsViewModel(
                 }) {
                     revokeSelectedRoom("이 방의 가입 상태가 변경되어 목록으로 돌아왔습니다.")
                 }
-                stateMutable.update { it.copy(entries = result, error = null, loading = false) }
+                stateMutable.update { it.copy(entries = result, error = null, loading = false, roomListFailed = false) }
                 finishConnectionCheck()
             },
             { error ->
@@ -117,7 +118,7 @@ internal class OnlineRoomsViewModel(
                         revokeSelectedRoom(error.message)
                         stateMutable.update { it.copy(
                             entries = emptyList(), loading = false,
-                            reconnecting = false, error = error.message
+                            reconnecting = false, roomListFailed = true, info = null, error = error.message
                         ) }
                     }
                 }
@@ -136,7 +137,7 @@ internal class OnlineRoomsViewModel(
         listListener = null
         listConfirmed = false
         recoveryInProgress = false
-        stateMutable.update { it.copy(loading = true, reconnecting = false, error = null) }
+        stateMutable.update { it.copy(loading = true, reconnecting = false, roomListFailed = false, error = null) }
         start()
     }
 
@@ -245,7 +246,7 @@ internal class OnlineRoomsViewModel(
         }
     }
 
-    fun clearNotice() = stateMutable.update { it.copy(info = null, error = null) }
+    fun clearNotice() = stateMutable.update { it.copy(info = null, error = if (it.roomListFailed) it.error else null) }
     fun clearCreatedRoom() = stateMutable.update { it.copy(createdRoomId = null) }
 
     fun dismissJoinOutcome() = stateMutable.update { it.copy(joinOutcome = null) }
@@ -261,7 +262,7 @@ internal class OnlineRoomsViewModel(
     }
 
     private fun action(successMessage: String, block: suspend () -> Unit) {
-        if (stateMutable.value.working || stateMutable.value.reconnecting) return
+        if (!listConfirmed || stateMutable.value.working || stateMutable.value.reconnecting) return
         stateMutable.update { it.copy(working = true, error = null, info = null) }
         val generation = actionGeneration
         actionJob = viewModelScope.launch {
@@ -340,7 +341,7 @@ internal class OnlineRoomsViewModel(
     }
 
     fun previewInvite(value: String): Boolean {
-        if (stateMutable.value.working || stateMutable.value.reconnecting) return false
+        if (!listConfirmed || stateMutable.value.working || stateMutable.value.reconnecting) return false
         val code = InviteLinkCodec.normalizeInput(value)
         if (code == null) {
             stateMutable.update { it.copy(error = "초대 코드 또는 링크 형식이 올바르지 않습니다.") }

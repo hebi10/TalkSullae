@@ -128,13 +128,14 @@ internal fun OnlineRoomsHost(
     // Do not automatically loop-retry the same failed request.
     var lastAttemptedDelivery by remember(uid) { mutableStateOf<Pair<String, Long>?>(null) }
     LaunchedEffect(incomingInviteCode, incomingInviteDeliveryId, uid,
-        state.working, state.reconnecting, state.pendingJoinCode) {
+        state.loading, state.roomListFailed, state.working, state.reconnecting, state.pendingJoinCode) {
         val incoming = incomingInviteCode
         val key = incoming?.let { it to incomingInviteDeliveryId }
-        if (incoming != null && key != null && !state.working && !state.reconnecting &&
+        if (incoming != null && key != null && !state.loading && !state.roomListFailed &&
+            !state.working && !state.reconnecting &&
             lastAttemptedDelivery != key && state.pendingJoinCode != incoming
         ) {
-            vm.closeRoom()
+            if (state.selectedId != null) vm.closeRoom()
             joinCode = incoming
             if (vm.previewInvite(incoming)) lastAttemptedDelivery = key
         }
@@ -152,6 +153,7 @@ internal fun OnlineRoomsHost(
         }
     }
     var confirmation by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val listAvailable = !state.loading && !state.roomListFailed && !state.reconnecting
     val room = state.selectedRoom
     val selected = state.entries.firstOrNull { it.id == state.selectedId }
     val isOwner = room?.ownerId == uid
@@ -254,7 +256,7 @@ internal fun OnlineRoomsHost(
         if (state.selectedId != null) {
             RoomConnectionPending(onBack = vm::closeRoom, gameOpen = false)
         } else {
-            RoomConnectionPending(onBack = vm::retry, gameOpen = false, retryList = true)
+            RoomConnectionPending(onBack = vm::retry, gameOpen = false, onSignOut = onSignOut)
         }
         return
     }
@@ -392,7 +394,7 @@ internal fun OnlineRoomsHost(
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge
             )
-            if (state.selectedId == null && entryMode != "records") {
+            if (state.selectedId == null && entryMode != "records" && listAvailable) {
                 PrimaryAction(if (createVisible) "생성 닫기" else "+ 새 방 만들기",
                     onClick = { createVisible = !createVisible },
                     modifier = Modifier.testTag("online-create-toggle"),
@@ -415,7 +417,7 @@ internal fun OnlineRoomsHost(
         state.error?.let {
             ContentCard {
                 Text("오류: $it", color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = vm::clearNotice) { Text("닫기") }
+                if (!state.roomListFailed) TextButton(onClick = vm::clearNotice) { Text("닫기") }
             }
         }
         state.info?.let {
@@ -425,7 +427,7 @@ internal fun OnlineRoomsHost(
             }
         }
         if (state.selectedId == null) {
-            state.joinOutcome?.let { outcome ->
+            state.joinOutcome?.takeIf { listAvailable }?.let { outcome ->
                 val status = state.joinOutcomeEntry?.status
                 ContentCard {
                     Text(when {
@@ -447,7 +449,7 @@ internal fun OnlineRoomsHost(
                     TextButton(onClick = vm::dismissJoinOutcome) { Text("확인") }
                 }
             }
-            if (entryMode != "records") {
+            if (entryMode != "records" && listAvailable) {
                 if (createVisible) {
                     SectionTitle("새 방 만들기")
                     ContentCard {
@@ -504,7 +506,7 @@ internal fun OnlineRoomsHost(
                 Text(if (entryMode == "records") "아직 기록이 없습니다. 방을 만든 뒤 게임을 시작해 보세요."
                     else "참여한 방이 없습니다. 방을 만들거나 초대 코드를 입력해 주세요.")
             }
-            if (state.error != null) {
+            if (state.roomListFailed) {
                 OutlinedButton(onClick = vm::retry, modifier = Modifier.fillMaxWidth()) {
                     Text("방 목록 다시 시도")
                 }
@@ -561,7 +563,7 @@ internal fun OnlineRoomsHost(
                     }
                 }
             }
-            if (entryMode != "records") {
+            if (entryMode != "records" && listAvailable) {
             if (state.createdRoomId != null) {
                 PreviewNotice("방 생성은 완료됐습니다. 방 목록과 동기화하는 중입니다.")
             }
@@ -854,7 +856,7 @@ internal fun OnlineRoomsHost(
         }
     }
 
-    state.joinPreview?.let { preview ->
+    state.joinPreview?.takeIf { listAvailable }?.let { preview ->
         AlertDialog(
             onDismissRequest = {
                 if (!state.working) {
@@ -972,7 +974,7 @@ private fun RoomUnreadBadge(roomId: String, unread: Long) {
 internal fun RoomConnectionPending(
     onBack: () -> Unit,
     gameOpen: Boolean = true,
-    retryList: Boolean = false
+    onSignOut: (() -> Unit)? = null
 ) {
     Column(
         Modifier.fillMaxSize().padding(16.dp).testTag("room-connection-waiting"),
@@ -980,6 +982,9 @@ internal fun RoomConnectionPending(
     ) {
         Text(if (gameOpen) "게임 연결을 복구하고 있습니다." else "방 정보를 확인하고 있습니다.")
         Text(if (gameOpen) "연결되면 진행 중인 게임이 다시 표시됩니다." else "잠시 후에도 연결되지 않으면 인터넷 연결을 확인해 주세요.")
-        TextButton(onClick = onBack) { Text(if (retryList) "방 목록 다시 시도" else "돌아가기") }
+        TextButton(onClick = onBack) { Text(if (onSignOut != null) "방 목록 다시 시도" else "돌아가기") }
+        if (onSignOut != null) {
+            OutlinedButton(onClick = onSignOut) { Text("Google 계정 로그아웃") }
+        }
     }
 }

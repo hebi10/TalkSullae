@@ -1,7 +1,5 @@
 package com.hebi.talksullae
 
-import com.hebi.talksullae.firebase.RoomReadError
-
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -25,6 +23,7 @@ import com.hebi.talksullae.firebase.JoinResult
 import com.hebi.talksullae.firebase.OnlineRoomsRepository
 import com.hebi.talksullae.firebase.RoomChatPage
 import com.hebi.talksullae.firebase.RoomChatRepository
+import com.hebi.talksullae.firebase.RoomReadError
 import com.hebi.talksullae.ui.entry.InviteLinkCodec
 import com.hebi.talksullae.ui.rooms.OnlineRoomsHost
 import org.junit.Assert.assertEquals
@@ -38,6 +37,7 @@ class OnlineInviteFlowTest {
         var previewCalls = 0
         var acceptedCalls = 0
         var failNextPreview = false
+        var failNextList = false
         var requiresApproval = true
         var joinStatus = "pending"
         var ownerId = "room-owner"
@@ -54,7 +54,12 @@ class OnlineInviteFlowTest {
         override fun watchMyRooms(uid: String, onResult: (List<CloudRoomIndex>) -> Unit,
                                   onError: (RoomReadError) -> Unit): ListenerRegistration {
             onRoomsChanged = onResult
-            onResult(emptyList())
+            if (failNextList) {
+                failNextList = false
+                onError(RoomReadError("방 목록을 확인하지 못했습니다."))
+            } else {
+                onResult(emptyList())
+            }
             return listener()
         }
         override fun watchRoom(roomId: String, onResult: (CloudRoom?) -> Unit,
@@ -87,6 +92,28 @@ class OnlineInviteFlowTest {
         override suspend fun changeMember(roomId: String, targetUid: String,
                                           action: String) = Unit
         override suspend fun leaveRoom(roomId: String) = Unit
+    }
+
+    @Test fun pendingInviteWaitsForListRetryInsteadOfHidingAccessFailure() {
+        val repo = PreviewRepository().apply { failNextList = true }
+        val code = "a".repeat(20) + "." + "B".repeat(43)
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineRoomsHost(
+                    uid = "invite-recovery", accountName = "민지",
+                    onClose = {}, onSignOut = {}, repository = repo,
+                    incomingInviteCode = code, incomingInviteDeliveryId = 1L
+                )
+            }
+        }
+        compose.onNodeWithTag("room-connection-waiting").assertDoesNotExist()
+        compose.onNodeWithText("오류: 방 목록을 확인하지 못했습니다.").assertExists()
+        compose.onNodeWithTag("online-create-toggle").assertDoesNotExist()
+        compose.onNodeWithTag("online-join-submit").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, repo.previewCalls) }
+        compose.onNodeWithText("방 목록 다시 시도").performScrollTo().performClick()
+        compose.onNodeWithTag("live-invite-confirm").assertExists()
+        compose.runOnIdle { assertEquals(1, repo.previewCalls) }
     }
 
     @Test fun incomingInviteShowsServerPreviewBeforeConfirmedJoin() {

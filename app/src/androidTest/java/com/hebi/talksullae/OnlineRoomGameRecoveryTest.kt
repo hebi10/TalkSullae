@@ -102,6 +102,26 @@ class OnlineRoomGameRecoveryTest {
         waitTag(gameId + "-game-host")
     }
 
+    @Test fun offlineRoomListHidesCachedNamesAndStillAllowsSignOut() {
+        val rooms = Rooms(CloudRoom(roomId, "친구 게임방", "", "owner", 4, 0, false), people)
+        var signedOut = false
+        compose.setContent {
+            TalkSullaeTheme {
+                OnlineRoomsHost(
+                    uid = "owner", accountName = "민지", onClose = {},
+                    onSignOut = { signedOut = true }, repository = rooms, showClose = false
+                )
+            }
+        }
+        waitText("입장")
+        compose.runOnIdle { rooms.disconnect(Source.LIST) }
+        waitTag("room-connection-waiting")
+        compose.onNodeWithText("친구 게임방").assertDoesNotExist()
+        compose.onNodeWithText("입장").assertDoesNotExist()
+        clickText("Google 계정 로그아웃")
+        compose.runOnIdle { assertTrue(signedOut) }
+    }
+
     @Test fun listCacheLossKeepsRealGameHostAndMessageRequest() =
         verifyIdentityRecovery(Source.LIST)
 
@@ -160,8 +180,8 @@ class OnlineRoomGameRecoveryTest {
                 assertEquals(listOf(draft, draft), games.messageTexts)
             }
             compose.onNodeWithTag("identity-chat-input").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
-        )
+                SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
+            )
         } finally {
             compose.runOnIdle { games.recoveryRestoreGate.complete(Unit) }
         }

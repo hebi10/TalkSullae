@@ -80,8 +80,10 @@ jobs:
                   values = {entry.attrib.get("name"): entry.text for entry in ET.parse(resource).getroot()}
                   if values.get("google_app_id") == app_id and values.get("default_web_client_id") in web_ids:
                       matches.append(resource)
-              assert len(matches) == 1, "Expected one generated Firebase app/OAuth resource file"
-              resource_path = str(matches[0])
+              debug_resource = Path("app/build/generated/res/processDebugGoogleServices/values/values.xml")
+              release_resource = Path("app/build/generated/res/processReleaseGoogleServices/values/values.xml")
+              assert set(matches) == {debug_resource, release_resource}, "Expected verified Firebase app/OAuth resources for debug and release"
+              resource_path = str(debug_resource)
           result = {"firebaseConfigured": configured, "projectId": "talksullae" if configured else None, "packageName": "com.hebi.talksullae", "googleServicesResource": resource_path, "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest()}
           destination = Path("build-evidence")
           destination.mkdir(exist_ok=True)
