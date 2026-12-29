@@ -96,3 +96,64 @@ test("async mode uses server deadlines and refuses late or outsider choices",asy
  await assert.rejects(change(s.roomId,s.sessionId,s.ids[0],s.revision,"submit",
    {choice:"A"},base+86400001),e=>e.code==="deadline-exceeded");
 });
+
+for (const completionPath of ["client", "sweep"]) {
+  test(`completed balance result remains restorable after removal via ${completionPath}`, async () => {
+    const s = await start();
+    const roomRef = db.collection("rooms").doc(s.roomId);
+    const voting = await change(s.roomId, s.sessionId, s.owner, s.revision,
+      "advance", {}, base + 90001);
+    assert.equal(voting.phase, "voting");
+    const revealed = await change(s.roomId, s.sessionId, s.owner, voting.revision,
+      "advance", {}, base + 180002);
+    assert.equal(revealed.phase, "reveal");
+    const originalSession = await s.ref.get();
+    const originalResult = (await s.ref.collection("results").doc("final").get()).data();
+    assert.ok(originalResult);
+    await rooms.changeMember(db, {...auth(s.owner), data: {
+      roomId: s.roomId, targetUid: s.ids[1], action: "remove"
+    }});
+
+    const finishedAt = base + 190003;
+    if (completionPath === "client") {
+      const finished = await change(s.roomId, s.sessionId, s.owner, revealed.revision,
+        "advance", {}, finishedAt);
+      assert.equal(finished.phase, "finished");
+    } else {
+      const finished = await game.cancelRevokedDueSession(db, roomRef, s.ref, finishedAt);
+      assert.equal(finished.status, "advanced");
+    }
+
+    const stored = await s.ref.get();
+    assert.equal(stored.get("phase"), "finished");
+    assert.equal(stored.get("phaseEndsAt"), null);
+    assert.equal(stored.get("settlementId"), originalSession.get("settlementId"));
+    assert.deepEqual((await s.ref.collection("results").doc("final").get()).data(), originalResult);
+    assert.equal((await s.ref.collection("results").get()).size, 1);
+    assert.equal((await roomRef.collection("recordSettlements").get()).size, 1);
+    assert.equal((await roomRef.get()).get("activeGameSessionId"), null);
+    for (const uid of s.ids) {
+      assert.equal((await roomRef.collection("playerStats").doc(uid).get()).get("totalGames"), 1);
+    }
+
+    const recent = await game.findRecentCompletedGameSession(db, {
+      ...auth(s.owner), data: {roomId: s.roomId, gameId: "balance"}
+    });
+    assert.equal(recent.sessionId, s.sessionId);
+    const restored = await game.getMyGameSession(db, {
+      ...auth(s.owner), data: {roomId: s.roomId, sessionId: recent.sessionId}
+    });
+    assert.equal(restored.public.phase, "finished");
+    assert.deepEqual(restored.public.publicState.publishedResult,
+      originalSession.get("publicState.publishedResult"));
+    const pointer = await roomRef.collection("recentCompletedGameSessions").doc(s.owner).get();
+    assert.equal(pointer.get("completedAt").toMillis(), finishedAt);
+    await assert.rejects(game.findRecentCompletedGameSession(db, {
+      ...auth(s.ids[1]), data: {roomId: s.roomId, gameId: "balance"}
+    }), error => error.code === "permission-denied");
+
+    const repeated = await game.cancelRevokedDueSession(db, roomRef, s.ref, finishedAt + 1);
+    assert.equal(repeated.status, "skipped");
+    assert.equal((await roomRef.collection("recordSettlements").get()).size, 1);
+  });
+}
