@@ -20,7 +20,18 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         for label in ("api29-phone", "api35-phone", "api36-phone", "api36-tablet"):
             with self.subTest(label=label):
                 self.assertIn(label, qa)
-        self.assertIn("emulators:exec", qa)
+        manual = workflow("firebase-security.yml")
+        self.assertNotIn("  pull_request:", manual)
+        self.assertIn("  workflow_dispatch:", manual)
+        self.assertIn("  firebase-security:", qa)
+        self.assertIn("needs: [build, firebase, validate-source]", qa)
+        for owner in (qa, manual):
+            self.assertEqual(owner.count("uses: ./.github/actions/firebase-tests"), 1)
+        shared = (ROOT / ".github/actions/firebase-tests/action.yml").read_text()
+        self.assertEqual(shared.count("emulators:exec"), 1)
+        self.assertIn("npm run check && npm test", shared)
+        self.assertIn("if: always()", shared)
+        self.assertNotIn("firebase deploy", shared)
         self.assertNotIn("firebase deploy", qa)
         self.assertNotIn("PLAY_ACCESS_TOKEN", qa)
 
@@ -49,9 +60,15 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn('"$REQUESTED_APPROVED" != "true"', internal)
         self.assertIn("inputs.ops01_release_approved", internal)
         self.assertIn("play_internal.py check", internal)
-        self.assertIn("play_internal.py deploy", internal)
-        self.assertIn("needs.qa.result == 'success'", internal)
-        self.assertIn("environment: play-internal", internal)
+        self.assertNotIn("play_internal.py deploy", internal)
+        self.assertIn("Verify successful standalone device QA before signing", internal)
+        self.assertIn("environment: play-internal", workflow("play-internal-release.yml"))
+        audit = internal.split("  audit:", 1)[1].split("  source:", 1)[0]
+        for section in (audit, workflow("play-preflight-2f.yml")):
+            self.assertNotIn("secrets.PLAY_UPLOAD_", section)
+            self.assertNotIn("secrets.FIREBASE_ANDROID", section)
+        self.assertIn("verify_closed_readiness.py", workflow("play-preflight-2f.yml"))
+        self.assertIn("restore_secrets.py", internal.split("  signed-aab:", 1)[1])
 
     def test_internal_stage_uses_existing_signed_artifact(self):
         signed = workflow("play-internal-release.yml")
@@ -65,31 +82,27 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("bundleRelease", signed)
         self.assertNotIn("  push:", signed)
 
-    def test_one_dispatch_requires_both_approvals_and_reuses_verified_internal_aab(self):
+    def test_separate_build_publish_and_promotion(self):
         internal = workflow("play-internal.yml")
-        self.assertIn("options: [check, build, deploy, deploy-and-promote]", internal)
-        self.assertIn("needs: [source, internal-publish]", internal)
-        closed = internal.split("\n  closed-publish:\n", 1)[1]
-        self.assertIn("github.event_name == 'workflow_dispatch'", closed)
-        self.assertIn("inputs.ops01_release_approved == true", closed)
-        self.assertIn("inputs.closed_promotion_approved == true", closed)
-        self.assertIn("inputs.firebase_compatibility_verified == true", closed)
-        self.assertIn("environment: play-closed", closed)
-        self.assertIn("name: talksullae-play-internal-api-result", closed)
-        self.assertIn("play_testing_promotion.py promote", closed)
-        self.assertNotIn("bundleRelease", closed)
-        self.assertNotIn("play_internal.py deploy", closed)
+        self.assertIn("options: [check, build]", internal)
+        self.assertIn('case "$MODE" in check|build)', internal)
+        self.assertIn("inputs.ops01_release_approved == true", internal)
+        self.assertIn("needs.source.outputs.mode == 'build'", internal)
+        self.assertIn("play_testing_promotion.py inspect", internal)
+        for legacy in (internal, workflow("play-closed.yml"), workflow("play-promote-closed.yml")):
+            for invalid in ("deploy-and-promote", "internal-publish:", "closed-publish:",
+                            "play_internal.py deploy", "play_closed.py deploy", "promote_internal.py promote"):
+                self.assertNotIn(invalid, legacy)
+        self.assertIn("play_internal.py deploy", workflow("play-internal-release.yml"))
+        self.assertIn("environment: play-closed", workflow("play-closed-release.yml"))
 
-    def test_closed_preflight_and_production_compatibility_gate_internal_publish(self):
-        internal = workflow("play-internal.yml")
-        preflight, publish = internal.split("\n  internal-publish:\n", 1)
-        publish = publish.split("\n  closed-publish:\n", 1)[0]
-        self.assertIn("play_testing_promotion.py preflight", preflight)
-        self.assertIn("play_testing_promotion.py inspect", preflight)
-        self.assertIn("check_firebase_callables.py", preflight)
-        self.assertIn("needs.play-preflight.result == 'success'", publish)
-        self.assertIn("inputs.firebase_compatibility_verified == true", publish)
-        self.assertIn('gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main"', publish)
+    def test_production_compatibility_precedes_publish(self):
+        internal = workflow("play-internal-release.yml")
+        preflight, publish = internal.split("\n  publish:\n")
+        for section in (preflight, publish, workflow("play-closed-release.yml")):
+            self.assertIn("firebase_compatibility.py verify", section)
+        self.assertLess(publish.index("firebase_compatibility.py verify"), publish.index("play_internal.py deploy"))
+        self.assertIn("needs.verify.result == 'success'", publish)
 
     def test_closed_stage_defaults_to_actual_internal_and_requires_real_closed(self):
         closed = workflow("play-closed-release.yml")

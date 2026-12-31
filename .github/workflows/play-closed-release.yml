@@ -81,6 +81,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ops05/promotion.py guard
+      - name: Verify Firebase routing and reviewed older-client evidence
+        if: inputs.mode == 'promote'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/firebase_compatibility.py verify
 
   check:
     name: Inspect completed internal, matching AAB hash and existing closed track

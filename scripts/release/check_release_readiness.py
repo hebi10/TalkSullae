@@ -43,7 +43,7 @@ def firebase_matches(raw):
         return False
 
 
-def audit(env, source="app/build.gradle.kts"):
+def audit(env, source="app/build.gradle.kts", *, evidence_only=False):
     code, version = version_from_source(source)
     source_text = Path(source).read_text(encoding="utf-8")
     if not re.search(r'(?m)^\s*applicationId\s*=\s*"com\.hebi\.talksullae"\s*$', source_text):
@@ -55,6 +55,14 @@ def audit(env, source="app/build.gradle.kts"):
     except PlaySafetyError:
         track_ok = False
         blockers.append("PLAY_CLOSED_TRACK (existing closed testing ID)")
+    if evidence_only:
+        if not track_ok:
+            raise PlaySafetyError("A valid existing closed track is required")
+        return {
+            "package": PACKAGE, "versionName": version, "versionCode": code,
+            "config_status": "awaiting_same_sha_play_audit", "track_name_format_valid": True,
+            "signing_checked": False, "play_api_access_verified": False,
+        }
     auth_wif = all(configured(env.get(k)) for k in ("PLAY_WORKLOAD_IDENTITY_PROVIDER", "PLAY_SERVICE_ACCOUNT"))
     auth_json = configured(env.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"))
     auth = "wif" if auth_wif else "json" if auth_json else "none"
@@ -123,9 +131,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", default="app/build.gradle.kts")
     parser.add_argument("--report", type=Path, default=Path("2f-readiness.json"))
+    parser.add_argument("--evidence-only", action="store_true")
     args = parser.parse_args()
-    result = audit(os.environ, args.source)
+    result = audit(os.environ, args.source, evidence_only=args.evidence_only)
     args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if args.evidence_only:
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
+            print("version_code=" + str(result["versionCode"]), file=out)
+        return
     write_outputs(result, os.environ.get("GITHUB_OUTPUT"))
     write_summary(result, os.environ.get("GITHUB_STEP_SUMMARY"))
     print(json.dumps(result, ensure_ascii=False))

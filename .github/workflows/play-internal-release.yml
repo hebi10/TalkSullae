@@ -81,6 +81,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ops04/internal.py guard
+      - name: Verify Firebase routing and reviewed older-client evidence
+        if: inputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/firebase_compatibility.py verify
       - uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.artifact_name }}
@@ -125,6 +130,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ops04/internal.py guard
+      - name: Verify Firebase routing and reviewed older-client evidence
+        if: inputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/firebase_compatibility.py verify
       - uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.artifact_name }}

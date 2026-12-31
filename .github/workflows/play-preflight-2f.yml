@@ -59,7 +59,7 @@ jobs:
           echo '2-F unsigned release compiled successfully. No signed AAB was produced or uploaded.' >> "$GITHUB_STEP_SUMMARY"
 
   protected-preflight:
-    name: Protected configuration and same-SHA Play API verification (no upload)
+    name: Closed track and same-SHA Play API verification (no upload)
     needs: release-smoke
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -71,29 +71,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Inspect protected setting presence without exposing values
+      - name: Read package and release version without signing material
         id: audit
         env:
-          FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
-          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
-          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
-          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
-          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
-          PLAY_UPLOAD_CERT_SHA256: ${{ vars.PLAY_UPLOAD_CERT_SHA256 }}
           PLAY_CLOSED_TRACK: ${{ vars.PLAY_CLOSED_TRACK }}
-          PLAY_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
-          PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT }}
-          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-        run: python3 scripts/release/check_release_readiness.py --report 2f-readiness.json
+        run: python3 scripts/release/check_release_readiness.py --evidence-only --report 2f-readiness.json
       - name: Verify the exact closed track and unused version from the same main Play API audit
         env:
           GH_TOKEN: ${{ github.token }}
           PLAY_CLOSED_TRACK: ${{ vars.PLAY_CLOSED_TRACK }}
-          CAN_CHECK_PLAY: ${{ steps.audit.outputs.can_check_play }}
           CANDIDATE_CODE: ${{ steps.audit.outputs.version_code }}
         run: |
           set -euo pipefail
-          [[ "$CAN_CHECK_PLAY" == "true" ]] || exit 1
+          test -n "$PLAY_CLOSED_TRACK"
           python3 scripts/release/verify_closed_readiness.py --version-code "$CANDIDATE_CODE" \
             --report 2f-play-api-check.json
       - name: Upload safe, non-secret readiness results

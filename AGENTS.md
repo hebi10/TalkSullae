@@ -20,14 +20,14 @@
 3. 내부 테스트: 별도 요청으로 동일 검증 AAB를 internal에 제출. 임의 재빌드 금지.
 4. 비공개 테스트: 또 다른 별도 요청으로 실제 내부 완료 상태를 확인한 동일 versionCode를 앱의 정확한 비공개 트랙에 승격. 새 AAB 업로드 금지.
 5. 정식 출시: 별도 명시적 승인 없이는 수행 금지.
-- 톡술래는 배치에 내부 게시와 비공개 승격을 모두 명시적으로 승인한 경우 `play-internal.yml`의 `deploy-and-promote`를 한 번 실행할 수 있다. 내부 게시와 비공개 승격의 별도 승인 입력과 기존 GitHub Environment 보호를 지키고, 정확한 main·운영 Firebase 호환성·동일 AAB를 검증한다.
+- 서명은 `play-internal.yml`의 build, 내부 게시는 `play-internal-release.yml`, 비공개 승격은 `play-closed-release.yml`로 분리한다. 내부 게시 전에 같은 main에서 운영 Firebase 연결과 구버전 방 입장·재접속 증빙을 확인한다. 내부 완료본의 동일 AAB와 별도 승격 승인을 대조한다.
 - SHA·AAB 해시·applicationId·versionCode·서명 인증서·대상 트랙·Play 상태를 실제 확인한다. 실패·증빙 누락 시 중단하고 API 접수/Console 게시/테스터 설치를 구분해 보고한다.
 - Secret·토큰·비밀번호·.env는 출력·커밋하지 않는다. Firebase·웹·서버 배포는 Play와 별도 승인한다.
 ### 5. 완료 보고
 - 완료·미완료 작업, PR·SHA, 확인한 Actions URL과 상태, 병합 여부, Play 변경 여부, 다음 작업을 간결하게 기록한다.
 
 ### 앱별 보존 지침
-- 채팅 추리 게임의 멀티플레이 상태, Firebase 보안 규칙 및 기존 게임 엔진 API를 보존한다. `.github/workflows/android.yml`, `android-device.yml`, `firebase-security.yml`의 검증을 유지하고 `play-internal.yml`·`play-promote-closed.yml`의 수동 승인 경계를 지킨다.
+- 채팅 추리 게임의 멀티플레이 상태, Firebase 보안 규칙 및 기존 게임 엔진 API를 보존한다. `.github/workflows/android.yml`, `android-device.yml`, `firebase-security.yml`의 검증을 유지하고 `play-internal-release.yml`·`play-closed-release.yml`의 수동 승인 경계를 지킨다.
 
 ## CI-DEDUP-20261119 — PR 경량 CI와 Android 최종 계측 분리
 - PR/main에서는 `android.yml`, `firebase-security.yml`, `qa-2d.yml`의 Android 단위·빌드·Firebase 보안 검사를 유지한다. `qa-2d.yml`의 API 29·35·36·태블릿 전수 계측은 PR/main에서 자동 실행하지 않는다.

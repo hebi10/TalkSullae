@@ -16,6 +16,8 @@ on:
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - '.github/workflows/qa-2d.yml'
+      - '.github/workflows/firebase-security.yml'
+      - '.github/actions/firebase-tests/**'
       - 'scripts/qa/**'
       - 'scripts/release/**'
       - 'scripts/dismiss_launcher_anr.py'
@@ -73,21 +75,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install backend dependencies
-        working-directory: functions
-        run: npm install --no-audit --no-fund
-      - name: Validate backend and input rules
-        working-directory: functions
-        run: npm run check && npm test
-      - name: Run Firebase Emulator role and abuse tests
-        run: npx --yes firebase-tools@15.35.0 emulators:exec --project demo-talksullae --only firestore "cd functions && npm run test:emulator"
+      - uses: ./.github/actions/firebase-tests
+
+  # Preserve the former standalone PR check name without a second emulator.
+  firebase-security:
+    if: always() && github.event_name == 'pull_request'
+    needs: firebase
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.firebase.result }}" = success
 
   build:
     name: Build Android debug app and test runner

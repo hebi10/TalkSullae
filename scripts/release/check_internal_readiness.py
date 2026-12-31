@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assess internal Play release configuration without exposing any credential values.
 
-Release intent is carried by a guarded main-branch [deploy-internal] commit.
+Push audits inspect source and Play access only. Build jobs restore their own signing material.
 """
 import argparse
 import json
@@ -16,7 +16,7 @@ from verify_aab import version_from_source
 TRACK = "qa"
 
 
-def audit(env, source="app/build.gradle.kts"):
+def audit(env, source="app/build.gradle.kts", read_only=False):
     code, version = version_from_source(source)
     contents = Path(source).read_text(encoding="utf-8")
     if not re.search(r'(?m)^\s*applicationId\s*=\s*"com\.hebi\.talksullae"\s*$', contents):
@@ -28,6 +28,14 @@ def audit(env, source="app/build.gradle.kts"):
     missing = []
     if auth_method == "none":
         missing.append("PLAY_WORKLOAD_IDENTITY_PROVIDER + PLAY_SERVICE_ACCOUNT or GOOGLE_PLAY_SERVICE_ACCOUNT_JSON")
+    if read_only:
+        return {
+            "package": PACKAGE, "track": TRACK, "versionName": version, "versionCode": code,
+            "config_status": "api_configured" if auth_method != "none" else "blocked",
+            "auth_method": auth_method, "can_check_play_api": auth_method != "none",
+            "blocking_configuration": missing, "play_api_access_verified": False,
+            "signing_checked": False, "internal_release_uploaded": False,
+        }
     firebase_ok = firebase_matches(env.get("FIREBASE_ANDROID_GOOGLE_SERVICES_JSON", ""))
     if not firebase_ok:
         missing.append("FIREBASE_ANDROID_GOOGLE_SERVICES_JSON")
@@ -59,8 +67,9 @@ def audit(env, source="app/build.gradle.kts"):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--report", type=Path, default=Path("play-internal-readiness.json"))
+    parser.add_argument("--read-only", action="store_true")
     args = parser.parse_args()
-    report = audit(os.environ)
+    report = audit(os.environ, read_only=args.read_only)
     args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     output_path = os.environ.get("GITHUB_OUTPUT")
     if output_path:
