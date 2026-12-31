@@ -13,6 +13,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
+// Older servers return the same message for revoked, replaced and expired invitations.
+private const val UNAVAILABLE_INVITE = "초대가 만료되었거나 취소되었습니다."
+private const val REQUEST_NEW_INVITE = "$UNAVAILABLE_INVITE 방장에게 새 초대를 요청해 주세요."
+
 data class OnlineRoomsState(
     val entries: List<CloudRoomIndex> = emptyList(),
     val selectedId: String? = null,
@@ -30,6 +34,15 @@ data class OnlineRoomsState(
     val info: String? = null,
     val error: String? = null
 ) {
+    internal val canReplaceInvite: Boolean
+        get() = !roomListFailed && (error == REQUEST_NEW_INVITE || error == InviteLinkCodec.INVALID_INPUT)
+
+    internal fun withInviteFailure(message: String): OnlineRoomsState = when (message) {
+        UNAVAILABLE_INVITE -> copy(joinPreview = null, pendingJoinCode = null, error = REQUEST_NEW_INVITE)
+        InviteLinkCodec.INVALID_INPUT -> copy(joinPreview = null, pendingJoinCode = null, error = message)
+        else -> copy(error = message)
+    }
+
     fun canChangeMember(roomId: String, uid: String, target: String, operation: String): Boolean {
         val room = selectedRoom ?: return false
         if (selectedId != roomId || room.id != roomId || loading || reconnecting ||
@@ -275,7 +288,7 @@ internal class OnlineRoomsViewModel(
         it.copy(joinPreview = null, pendingJoinCode = null)
     }
 
-    private fun action(successMessage: String, block: suspend () -> Unit) {
+    private fun action(successMessage: String, invitation: Boolean = false, block: suspend () -> Unit) {
         if (!listConfirmed || stateMutable.value.working || stateMutable.value.reconnecting) return
         stateMutable.update { it.copy(working = true, error = null, info = null) }
         val generation = actionGeneration
@@ -290,8 +303,10 @@ internal class OnlineRoomsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (generation == actionGeneration)
-                    stateMutable.update { it.copy(error = e.localizedMessage ?: "연결 오류가 발생했습니다.") }
+                if (generation == actionGeneration) {
+                    val message = e.localizedMessage ?: "연결 오류가 발생했습니다."
+                    stateMutable.update { if (invitation) it.withInviteFailure(message) else it.copy(error = message) }
+                }
             } finally {
                 if (generation == actionGeneration) stateMutable.update { it.copy(working = false) }
             }
@@ -358,11 +373,11 @@ internal class OnlineRoomsViewModel(
         if (!listConfirmed || stateMutable.value.working || stateMutable.value.reconnecting) return false
         val code = InviteLinkCodec.normalizeInput(value)
         if (code == null) {
-            stateMutable.update { it.copy(error = "초대를 확인할 수 없습니다. 받은 메시지 한 개 전체나 초대 코드를 붙여 넣어 주세요.") }
+            stateMutable.update { it.withInviteFailure(InviteLinkCodec.INVALID_INPUT) }
             return true
         }
         stateMutable.update { it.copy(joinPreview = null, pendingJoinCode = null, joinOutcome = null) }
-        action("") {
+        action("", invitation = true) {
             val result = repository.previewInvitation(code)
             stateMutable.update {
                 it.copy(joinPreview = result, pendingJoinCode = code, info = null)
@@ -374,10 +389,10 @@ internal class OnlineRoomsViewModel(
     fun join(value: String) {
         val code = InviteLinkCodec.normalizeInput(value)
         if (code == null) {
-            stateMutable.update { it.copy(error = "초대 코드가 올바르지 않습니다.") }
+            stateMutable.update { it.withInviteFailure(InviteLinkCodec.INVALID_INPUT) }
             return
         }
-        action("") {
+        action("", invitation = true) {
             val result = repository.requestJoin(code)
             stateMutable.update {
                 it.copy(joinPreview = null, pendingJoinCode = null, joinOutcome = result)

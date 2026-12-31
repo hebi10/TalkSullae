@@ -461,6 +461,18 @@ internal fun OnlineRoomsHost(
         state.error?.let {
             ContentCard {
                 Text("오류: $it", color = MaterialTheme.colorScheme.error)
+                if (inLobby && listAvailable && state.canReplaceInvite) {
+                    TextButton(
+                        enabled = !state.working,
+                        modifier = Modifier.testTag("live-invite-replace"),
+                        onClick = {
+                            vm.clearNotice()
+                            closeForms()
+                            joinVisible = true
+                            onInviteCodeHandled()
+                        }
+                    ) { Text("새 초대 입력") }
+                }
                 if (!state.roomListFailed) TextButton(onClick = vm::clearNotice) { Text("닫기") }
             }
         }
@@ -577,7 +589,7 @@ internal fun OnlineRoomsHost(
                         }
                     }
                 }
-                Text("받은 초대 메시지 전체를 붙여 넣어도 됩니다. 방을 확인한 뒤 참여할 수 있어요.",
+                Text("방 링크가 열리지 않으면 ‘내 방’의 이 칸에 받은 초대 메시지 전체를 붙여 넣으세요. 참여 전 방 이름을 확인해 주세요.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -732,6 +744,8 @@ internal fun OnlineRoomsHost(
                         }
                         val link = InviteLinkCodec.encode(invite.code)
                         Text("새 코드를 발급하면 이전 코드는 무효가 됩니다.", style = MaterialTheme.typography.bodySmall)
+                        Text("친구가 링크를 열지 못하면 ‘내 방’에 초대 메시지 전체를 붙여 넣도록 알려 주세요.",
+                            style = MaterialTheme.typography.bodySmall)
                         if (link != null) {
                             OutlinedButton(
                                 onClick = {

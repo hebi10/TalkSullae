@@ -46,6 +46,7 @@ class OnlineInviteFlowTest {
         var acceptedCalls = 0
         var lastPreviewCode: String? = null
         var failNextPreview = false
+        var expiredPreview = false
         var failNextList = false
         var requiresApproval = true
         var joinStatus = "pending"
@@ -88,6 +89,7 @@ class OnlineInviteFlowTest {
         override suspend fun previewInvitation(code: String): InvitationPreview {
             previewCalls++
             lastPreviewCode = code
+            if (expiredPreview) error("초대가 만료되었거나 취소되었습니다.")
             if (failNextPreview) {
                 failNextPreview = false
                 error("일시적인 연결 오류")
@@ -188,6 +190,11 @@ class OnlineInviteFlowTest {
         }
         val text = requireNotNull(InviteLinkCodec.shareMessage("친구 게임방", code, false))
         compose.onNodeWithTag("online-join-toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("online-join-code").performScrollTo().performTextInput("talksullae://invite?code=bad")
+        compose.onNodeWithTag("online-join-submit").performScrollTo().performClick()
+        compose.onNodeWithText("방 링크나 초대 코드 형식이 올바르지 않습니다.", substring = true).assertExists()
+        compose.runOnIdle { assertEquals(0, repo.previewCalls) }
+        compose.onNodeWithTag("live-invite-replace").performScrollTo().performClick()
         compose.onNodeWithTag("online-join-code").performScrollTo().performTextInput(text)
         compose.onNodeWithTag("online-join-submit").performScrollTo().performClick()
         compose.onNodeWithTag("live-invite-confirm").assertExists()
@@ -290,10 +297,33 @@ class OnlineInviteFlowTest {
         }
         compose.waitForIdle()
         assertEquals(1, repo.previewCalls)
+        compose.onNodeWithTag("live-invite-replace").assertDoesNotExist()
         compose.runOnIdle { deliveryId++ }
         compose.waitForIdle()
         compose.onNodeWithTag("live-invite-confirm").assertExists()
         assertEquals(2, repo.previewCalls)
+        compose.onNodeWithText("취소").performClick()
+        compose.runOnIdle {
+            repo.expiredPreview = true
+            pending = code
+            deliveryId++
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("방장에게 새 초대를 요청해 주세요.", substring = true).assertExists()
+        compose.onNodeWithTag("live-invite-replace").performScrollTo().performClick()
+        compose.onNodeWithTag("online-join-code").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
+        )
+        compose.runOnIdle {
+            assertEquals(0, repo.acceptedCalls)
+            assertEquals(3, repo.previewCalls)
+            repo.expiredPreview = false
+            pending = "c".repeat(20) + "." + "D".repeat(43)
+            deliveryId++
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("live-invite-confirm").assertExists()
+        assertEquals(4, repo.previewCalls)
     }
 
 
