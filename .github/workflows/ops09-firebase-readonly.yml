@@ -16,6 +16,10 @@ on:
         description: Exact reviewed main commit SHA (40 lowercase hex characters)
         required: true
         type: string
+      compatibility_evidence:
+        description: 'Optional JSON with revision_sha256, previous_version_code, invite, join, reconnect and report_url after testing an older client'
+        type: string
+        required: false
       project_id:
         description: Verified Firebase/GCP project ID, matching the protected variable
         required: true
@@ -81,11 +85,15 @@ jobs:
           python3 scripts/ops09/firebase_inventory.py \
             --project "$TARGET_PROJECT" \
             --report ops09-output/inventory.json
+      - name: Associate reviewed client results with the live revisions
+        env:
+          CLIENT_EVIDENCE: ${{ inputs.compatibility_evidence }}
+        run: python3 scripts/release/firebase_compatibility.py record
       - name: Preserve sanitized audit result (no credentials or user data)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: talksullae-firebase-ops09-readonly
+          name: talksullae-firebase-ops09-readonly-${{ github.run_attempt }}
           path: ops09-output/inventory.json
           retention-days: 30
           if-no-files-found: warn

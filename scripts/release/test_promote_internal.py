@@ -57,7 +57,15 @@ class PromotionTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[2]
                     / ".github/workflows/play-promote-closed.yml").read_text(encoding="utf-8")
         fallback = "PLAY_CLOSED_TRACK: ${{ vars.PLAY_CLOSED_TRACK || 'alpha' }}"
-        self.assertEqual(workflow.count(fallback), 4)
+        # Only the two read-only check steps remain. OPS-05 requires an exact target.
+        self.assertEqual(workflow.count(fallback), 2)
+        self.assertIn("promote_internal.py check", workflow)
+        self.assertNotIn("promote_internal.py promote", workflow)
+        self.assertNotIn("closed-publish:", workflow)
+        closed = (Path(__file__).resolve().parents[2]
+                  / ".github/workflows/play-closed-release.yml").read_text(encoding="utf-8")
+        self.assertNotIn(fallback, closed)
+        self.assertIn("CLOSED_TRACK: ${{ inputs.closed_track }}", closed)
         self.assertNotIn("PLAY_CLOSED_TRACK: ${{ vars.PLAY_CLOSED_TRACK }}", workflow)
         self.assertIn("--track \"$PLAY_CLOSED_TRACK\"", workflow)
 

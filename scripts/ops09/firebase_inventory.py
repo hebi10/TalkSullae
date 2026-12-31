@@ -369,7 +369,7 @@ def main():
     result = {
         "stage": "OPS-09-readonly",
         "result": "blocked",
-        "source_release": "0.6.3 (10)",
+        "project_id": validate_project(args.project),
         "cloud_state_confirmed": False,
         "production_ready": False,
         "play_uploaded": False,

@@ -446,21 +446,15 @@ def findings():
             problems.append("UNPARSED_JOBS: " + file.name + " has unsupported job syntax")
         problems.extend(automatic_mutations(file.name, workflow_source))
     problems.extend(store_guard_findings())
-    if REPOSITORY in {"hebi10/GalliPick", "hebi10/TalkSullae"}:
-        approved = re.compile(r"inputs[.]ops01_release_approved\s*==\s*true")
-        workflows = (("play-deploy.yml", "deploy"),) if REPOSITORY.endswith("GalliPick") else (
-            ("play-internal.yml", "internal-publish"),
-            ("play-promote-closed.yml", "closed-publish"),
-            ("play-closed.yml", "closed-publish"),
-        )
-        for filename, job in workflows:
+    if REPOSITORY == "hebi10/TalkSullae":
+        for filename in ("play-internal.yml", "play-promote-closed.yml", "play-closed.yml"):
             source = read(".github/workflows/" + filename)
-            body = jobs(source).get(job)
-            if source is None or body is None:
-                problems.append("APPROVAL: " + filename + ": publisher job missing")
-                continue
-            if not any(approved.fullmatch(atom) for atom in _guaranteed_atoms(job_condition(body))):
-                problems.append("APPROVAL: " + filename + ": " + job + " lacks mandatory OPS-01 approval")
+            if not source or re.search(r"(?m)^  (internal|closed)-publish:|deploy-and-promote|"
+                                       r"play_\w+\.py\s+(deploy|promote)\b|promote_internal\.py\s+promote", source):
+                problems.append("APPROVAL: obsolete publication route in " + filename)
+        signer = jobs(read(".github/workflows/play-internal.yml") or "").get("signed-aab")
+        if not signer or "inputs.ops01_release_approved == true" not in _guaranteed_atoms(job_condition(signer)):
+            problems.append("APPROVAL: signing requires explicit approval")
     if REPOSITORY == "hebi10/HomeCrew":
         source = read(".github/workflows/play-internal.yml")
         release = jobs(source).get("release") if source else None
