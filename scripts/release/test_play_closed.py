@@ -59,8 +59,8 @@ class TestPlaySafety(unittest.TestCase):
         code, name = version_from_source(
             Path(__file__).resolve().parents[2] / "app/build.gradle.kts"
         )
-        self.assertEqual(code, 12)
-        self.assertEqual(name, "0.6.5")
+        self.assertEqual(code, 13)
+        self.assertEqual(name, "0.6.6")
 
     def test_preflight_never_uploads(self):
         fake = FakeClient()
