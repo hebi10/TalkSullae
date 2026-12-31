@@ -4,6 +4,7 @@ from pathlib import Path
 
 from play_closed import PlaySafetyError, PACKAGE
 from play_internal import check_preflight
+from verify_aab import version_from_source
 from verify_closed_readiness import verify, trusted_run
 
 
@@ -41,6 +42,15 @@ class ClosedReadinessEvidenceTests(unittest.TestCase):
         self.assertEqual(result["current_max_code"], 9)
         self.assertEqual(result["check"], "passed")
         self.assertFalse(result["api_committed"])
+
+    def test_source_candidate_is_newer_than_internal_0_6_5(self):
+        report = dict(self.report, current_max_code=12)
+        code, _ = version_from_source(Path(__file__).resolve().parents[2] / "app/build.gradle.kts")
+        with self.assertRaises(PlaySafetyError):
+            verify(report, "alpha", 12)
+        self.assertFalse(verify(report, "alpha", code)["api_committed"])
+        with self.assertRaises(PlaySafetyError):
+            verify(dict(report, current_max_code=code), "alpha", code)
 
     def test_wrong_or_old_run_is_rejected(self):
         for key, value in (("path", ".github/workflows/other.yml"),
