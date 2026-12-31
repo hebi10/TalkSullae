@@ -2,6 +2,7 @@ package com.hebi.talksullae
 
 import android.os.Bundle
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -39,6 +40,9 @@ class MainActivity : ComponentActivity() {
         if (code != null) {
             pendingInviteCode = code
             inviteDeliveryId++
+        } else if (intent?.action == Intent.ACTION_VIEW && intent.data != null) {
+            intent.data = null
+            Toast.makeText(this, "잘못된 방 링크입니다. ‘내 방’에 초대 메시지 전체를 붙여 넣으세요.", Toast.LENGTH_LONG).show()
         }
     }
 

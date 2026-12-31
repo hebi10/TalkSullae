@@ -55,7 +55,10 @@ class InviteLinkCodecTest {
             assertEquals(code, InviteLinkCodec.normalizeInput(link))
             assertEquals(code, InviteLinkCodec.normalizeInput(text))
             assertEquals(code, InviteLinkCodec.normalizeInput(text.replace("\n", "\r\n") + "\n"))
+            assertEquals(code, InviteLinkCodec.normalizeInput(text.lines()[1]))
             assertEquals(code, InviteLinkCodec.normalizeInput(text.lines().last()))
+            assertNull(InviteLinkCodec.normalizeInput("방 링크: $link&next=1"))
+            assertNull(InviteLinkCodec.normalizeInput("방 링크: $link\n방 링크: $link"))
             assertNull(InviteLinkCodec.read(text))
         }
         val legacy = "친구 게임방 톡술래 초대\ntalksullae://invite?code=$code\n\n" +

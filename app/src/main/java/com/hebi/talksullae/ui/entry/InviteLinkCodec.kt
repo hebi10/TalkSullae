@@ -41,6 +41,8 @@ object InviteLinkCodec {
         return code.takeIf(::validCode)
     }
 
+    internal const val INVALID_INPUT = "방 링크나 초대 코드 형식이 올바르지 않습니다. ‘내 방’에서 받은 초대 메시지 한 개 전체를 붙여 넣어 주세요."
+
     private const val TITLE = " 톡술래 초대"
     private const val CODE_LABEL = "초대 코드: "
     private const val INSTALL = "https://play.google.com/store/apps/details?id=com.hebi.talksullae"
@@ -77,7 +79,7 @@ object InviteLinkCodec {
         if (input.startsWith(CODE_LABEL) && '\n' !in input) {
             return input.removePrefix(CODE_LABEL).takeIf(::validCode)
         }
-        if ('\n' !in input) return read(input)
+        if ('\n' !in input) return read(input.removePrefix(ROOM_LABEL))
 
         // Match one complete invitation. Never pick one code out of a mixed message.
         val lines = input.lines()
